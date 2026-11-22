@@ -83,3 +83,15 @@ Nessun errore finisce piu' in silenzio. Ogni fallimento (chiamate a `window.algh
 Nei messaggi ci sono solo il testo dell'errore, il nome del controller e il codice HTTP: mai email, customerId, numeri d'ordine o testi del cliente.
 
 I `catch` rimasti senza `segnala` hanno un commento che spiega perche' (di solito lo storage del browser non disponibile in navigazione privata). Se "aggiungi al carrello" o i preferiti falliscono, la chat lo dice sotto il bottone e il cliente resta sulla pagina.
+
+## Attesa del widget: un solo osservatore (MCR-4859, P258 e P263)
+
+Lo script non interroga piu' il widget a timer.
+
+- `Widget.quando(fn)`: una volta, appena c'e' lo shadow DOM di `<algho-viewer>`.
+- `Widget.aOgniCambio(fn)`: a ogni cambiamento dentro il widget (nodi, classe, stile), in un giro solo ogni 50 ms.
+- `Widget.quandoAlgho(test, fn)`: appena il player espone un metodo (`setAJWT`, `setContext`, ...).
+
+C'e' un solo timer di attesa, che si ferma appena widget e player ci sono (di solito entro un secondo, al massimo dopo 2 minuti), e un solo MutationObserver sullo shadow DOM. Identita' e contesto partono su login/logout (evento `storage`), navigazione e apertura della chat o invio di un messaggio (P258), non a timer.
+
+Misurato in locale con il player vero, a chat chiusa e ferma, fra il secondo 30 e il 90: prima 607 giri di timer, ora 0. Restano solo i timeout del life signal (l'animazione del bottone, al massimo ogni 30 s), che sono voluti. Diagnostica da console: `window.__marniWidget()`.

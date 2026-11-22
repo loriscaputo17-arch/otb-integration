@@ -318,6 +318,74 @@ var ControllerSFCC = (function () {
 })();
 window.__controllerSFCC = function () { return ControllerSFCC.stato(); };
 
+// ---------- WIDGET PRONTO: UN SOLO OSSERVATORE PER TUTTO LO SCRIPT (MCR-4859 passo 2, P263) ----------
+// Prima ogni modulo aspettava il widget con un suo setInterval (26 in tutto), e otto continuavano a interrogare lo
+// shadow DOM per 2-10 minuti anche dopo averlo trovato: misurato in locale col player vero, 607 giri in un minuto a
+// chat chiusa e ferma. Ora:
+//   Widget.quando(fn)        fn(radice) una volta, appena c'e' lo shadow DOM di <algho-viewer>
+//   Widget.aOgniCambio(fn)   fn(radice) subito e poi a ogni cambiamento dentro il widget (nodi, classi, stile),
+//                            raccolti in un giro solo ogni 50 ms. Le funzioni devono poter girare piu' volte
+//   Widget.quandoAlgho(test, fn)  fn() appena test() e' vero (window.algho e i suoi metodi arrivano col player)
+// Un solo timer, che si ferma quando widget e player ci sono (al massimo 2 minuti), e un solo MutationObserver sullo
+// shadow DOM: a chat chiusa e ferma nel widget non cambia niente, quindi niente lavoro. Mentre girano le nostre
+// funzioni l'osservatore e' staccato: le modifiche fatte da noi non lo fanno ripartire. Il bottone della chat che
+// pulsa (life signal) cambia classe da solo: quei cambi si ignorano.
+var Widget = (function () {
+  var radice = null, mo = null, inCoda = false, giri = 0, timer = null;
+  var subito = [], sempre = [], algho = [];
+  var OPZ = { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] };
+  function chiama(fn, x) { try { fn(x); } catch (e) { segnala('widget', e, fn.name || 'funzione'); } }
+  function giro() {
+    inCoda = false;
+    if (!radice) return;
+    if (mo) mo.disconnect();
+    sempre.forEach(function (fn) { chiama(fn, radice); });
+    if (mo) mo.observe(radice, OPZ);
+  }
+  function pianifica() { if (!inCoda) { inCoda = true; setTimeout(giro, 50); } }
+  function soloBottone(lista) {
+    for (var i = 0; i < lista.length; i++) {
+      var m = lista[i];
+      if (m.type !== 'attributes' || !(m.target.classList && m.target.classList.contains('chat-widget'))) return false;
+    }
+    return true;
+  }
+  function controlla() {
+    giri++;
+    if (!radice) {
+      var h = document.querySelector('algho-viewer');
+      if (h && h.shadowRoot) {
+        radice = h.shadowRoot;
+        var q = subito; subito = [];
+        q.forEach(function (fn) { chiama(fn, radice); });
+        try {
+          mo = new MutationObserver(function (lista) { if (!soloBottone(lista)) pianifica(); });
+          mo.observe(radice, OPZ);
+        } catch (e) { segnala('widget', e, 'osservatore'); }
+        pianifica();
+      }
+    }
+    algho = algho.filter(function (x) {
+      var ok = false;
+      try { ok = !!x.test(); } catch (e) { segnala('widget', e, 'attesa player'); }
+      if (ok) chiama(x.fn);
+      return !ok;
+    });
+    if ((radice && !algho.length) || giri > 240) { clearInterval(timer); timer = null; algho = []; subito = []; }
+  }
+  function parti() { if (!timer && giri <= 240) timer = setInterval(controlla, 500); }
+  parti();
+  return {
+    quando: function (fn) { if (radice) chiama(fn, radice); else { subito.push(fn); parti(); } },
+    aOgniCambio: function (fn) { sempre.push(fn); if (radice) pianifica(); },
+    quandoAlgho: function (test, fn) { var ok = false; try { ok = !!test(); } catch (e) { /* il player non ancora pronto: si riprova al prossimo giro */ } if (ok) chiama(fn); else { algho.push({ test: test, fn: fn }); parti(); } },
+    radice: function () { return radice; },
+    // per la diagnostica in console: window.__marniWidget()
+    stato: function () { return { pronto: !!radice, osservatore: !!mo, timer: !!timer, giri: giri, inAttesa: algho.map(function (x) { return String(x.test).replace(/\s+/g, ' ').slice(0, 80); }), funzioni: sempre.length }; }
+  };
+})();
+window.__marniWidget = function () { return Widget.stato(); };
+
 // ---------- MEMORIA DELLE SCELTE IN CHAT (05/11/2026) ----------
 // La taglia scelta nel pannello (e il bottone "Aggiungi al carrello") mettono il capo nel carrello del sito senza
 // passare dalla chat: la chat non lo sa. Sulla pagina carrello ogni aggiunta ricarica la pagina, e la chat ridisegna
@@ -692,13 +760,7 @@ document.body.appendChild(script);
       }
     }, true);
   }
-  var tentativi = 0;
-  var t = setInterval(function () {
-    tentativi++;
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { clearInterval(t); attacca(host.shadowRoot); }
-    else if (tentativi > 120) clearInterval(t);
-  }, 500);
+  Widget.quando(attacca);
 })();
 
 // ---------- 3b. Il "+" dentro la card: stile sempre con noi ----------
@@ -775,13 +837,7 @@ document.body.appendChild(script);
     shadow.appendChild(st);
     messo = true;
   }
-  var tentativi = 0;
-  var t = setInterval(function () {
-    tentativi++;
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { clearInterval(t); metti(host.shadowRoot); }
-    else if (tentativi > 120) clearInterval(t);
-  }, 500);
+  Widget.quando(metti);
 })();
 
 // ---------- 4. Imposta l'AJWT QUANDO Algho e' pronto ----------
@@ -806,17 +862,7 @@ document.body.appendChild(script);
   window.addEventListener('storage', function (e) { if (!e.key || e.key === 'user_info') ricontrolla(); });
 })();
 (function attendiAlghoEImpostaAJWT() {
-  var tentativi = 0;
-  var maxTentativi = 60; // ~30s
-  var timer = setInterval(function () {
-    tentativi++;
-    if (window.algho && window.algho.setAJWT) {
-      impostaIdentitaAlgho();
-      clearInterval(timer);
-    } else if (tentativi >= maxTentativi) {
-      clearInterval(timer);
-    }
-  }, 500);
+  Widget.quandoAlgho(function () { return window.algho && window.algho.setAJWT; }, impostaIdentitaAlgho);
 })();
 
 // ---------- 4b. Eventi GA4 per le azioni della chat (P47) ----------
@@ -1051,12 +1097,7 @@ function eventoGA(nome, dati) {
   }
 
   // all'avvio, appena il widget e' pronto
-  var tentativi = 0;
-  var attesa = setInterval(function () {
-    tentativi++;
-    if (window.algho && window.algho.setContext) { inviaContesto(); clearInterval(attesa); }
-    else if (tentativi > 60) clearInterval(attesa);
-  }, 500);
+  Widget.quandoAlgho(function () { return window.algho && window.algho.setContext; }, inviaContesto);
 
   // a ogni cambio pagina, anche senza ricaricare (navigazione lato client)
   ['pushState', 'replaceState'].forEach(function (m) {
@@ -1368,12 +1409,7 @@ function eventoGA(nome, dati) {
   }
 
   // attendo che il widget sia pronto
-  var tentativi = 0;
-  var attesa = setInterval(function () {
-    tentativi++;
-    if (pronto()) { clearInterval(attesa); avvia(); }
-    else if (tentativi > 60) clearInterval(attesa);
-  }, 500);
+  Widget.quandoAlgho(pronto, avvia);
 
   // per provarlo subito da console, senza aspettare:
   window.__proattivoTest = function (tipo, forza) {
@@ -1415,15 +1451,10 @@ function eventoGA(nome, dati) {
   }
 
   // se l'abbiamo gia', la ripassiamo al widget appena e' pronto
-  var att = 0;
-  var t = setInterval(function(){
-    att++;
-    if (window.algho && window.algho.setGpsLocation) {
-      clearInterval(t);
-      var p = salvata();
-      if (p) salva(p.lat, p.lon);
-    } else if (att > 60) clearInterval(t);
-  }, 500);
+  Widget.quandoAlgho(function () { return window.algho && window.algho.setGpsLocation; }, function () {
+    var p = salvata();
+    if (p) salva(p.lat, p.lon);
+  });
 
   // richiesta esplicita: la chiamiamo dal pulsante "Usa la mia posizione"
   window.chiediPosizione = function(callback){
@@ -1543,13 +1574,7 @@ function eventoGA(nome, dati) {
     }catch (e) { segnala('carrello', e, 'osservatore'); }
   }
 
-  var att = 0;
-  var t = setInterval(function(){
-    att++;
-    var h = document.querySelector('algho-viewer');
-    if (h && h.shadowRoot) { clearInterval(t); osserva(); }
-    else if (att > 120) clearInterval(t);
-  }, 500);
+  Widget.quando(function () { osserva(); });
 
   // richiamabile a mano per provarla
   window.__sincronizzaCarrello = aggiornaSito;
@@ -1745,13 +1770,7 @@ function eventoGA(nome, dati) {
       }
     }, true);
   }
-  var tentativi = 0;
-  var tm = setInterval(function () {
-    tentativi++;
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { clearInterval(tm); attacca(host.shadowRoot); }
-    else if (tentativi > 120) clearInterval(tm);
-  }, 500);
+  Widget.quando(attacca);
 })();
 
 // ---------- PREFERITI IN CHAT (P235, 14/10/2026) ----------
@@ -1838,13 +1857,7 @@ function eventoGA(nome, dati) {
       }
     }, true);
   }
-  var tentativi = 0;
-  var tm = setInterval(function () {
-    tentativi++;
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { clearInterval(tm); attacca(host.shadowRoot); }
-    else if (tentativi > 120) clearInterval(tm);
-  }, 500);
+  Widget.quando(attacca);
 })();
 
 // ---------- DIAGNOSTICA ----------
@@ -2013,14 +2026,7 @@ window.__alghoDiagnostica = function () {
     }, true);
   }
 
-  var att = 0;
-  var t = setInterval(function () {
-    att++;
-    var host = document.querySelector('algho-viewer');
-    var radice = host && host.shadowRoot;
-    if (radice) { clearInterval(t); aggancia(radice); }
-    else if (att > 60) clearInterval(t);
-  }, 500);
+  Widget.quando(aggancia);
 
   // P248 (04/11/2026, manipulation #20): la guida alle taglie aperta sulla pagina prodotto. Il flusso scheda
   // manda il link alla pagina del capo con #mr-guida=<cm|in>[&t=<taglia>]: qui si clicca il bottone "Guida alle
@@ -2197,17 +2203,8 @@ function scordaCookieAlgho() {
     chiusura.insertBefore(b, chiusura.firstChild);
   }
 
-  var att = 0;
-  var t = setInterval(function () {
-    att++;
-    var host = document.querySelector('algho-viewer');
-    var radice = host && host.shadowRoot;
-    if (!radice) { if (att > 120) clearInterval(t); return; }
-    inserisci(radice);
-    if (att > 120) clearInterval(t); // l'header viene ricreato quando il pannello si riapre: si continua a controllare per un minuto
-  }, 500);
-  // ...e a ogni riapertura del pannello
-  document.addEventListener('click', function () { setTimeout(function () { var h = document.querySelector('algho-viewer'); if (h && h.shadowRoot) inserisci(h.shadowRoot); }, 600); }, true);
+  // l'header viene ricreato quando il pannello si riapre: si rimette a ogni cambiamento del widget (P263)
+  Widget.aOgniCambio(inserisci);
 })();
 
 // ---------- 10. PULIZIA TESTO — residui di tag nelle risposte da documentazione ----------
@@ -2242,13 +2239,7 @@ function scordaCookieAlgho() {
     }).observe(radice, { childList: true, subtree: true, characterData: true });
   }
 
-  var att = 0;
-  var t = setInterval(function () {
-    att++;
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { clearInterval(t); osserva(host.shadowRoot); }
-    else if (att > 120) clearInterval(t);
-  }, 500);
+  Widget.quando(osserva);
 })();
 
 // ---------- 11. CHIUSURA PERSISTENTE (MCR-4550) ----------
@@ -2281,13 +2272,8 @@ function scordaCookieAlgho() {
     try { window.algho.close(); richiuso = true; } catch (e) { segnala('algho', e, 'close'); }
   }
 
-  var att = 0;
-  var t = setInterval(function () {
-    att++;
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { aggancia(host.shadowRoot); applica(); }
-    if (richiuso || att > 60) clearInterval(t);
-  }, 500);
+  Widget.quando(aggancia);
+  Widget.quandoAlgho(function () { return window.algho && typeof window.algho.close === 'function'; }, applica);
 })();
 
 
@@ -2442,11 +2428,7 @@ function scordaCookieAlgho() {
     scansiona(radice);
   }
 
-  var t = setInterval(function () {
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot && host.shadowRoot.querySelector('.chat-body')) { osserva(host.shadowRoot); }
-  }, 800);
-  setTimeout(function () { clearInterval(t); }, 120000);
+  Widget.aOgniCambio(function sheet(r) { if (r.querySelector('.chat-body')) osserva(r); });
 })();
 
 // ============================================================
@@ -2547,17 +2529,13 @@ function scordaCookieAlgho() {
     var d = BASE(); d.stato = stato;
     push('impression', d);
   }
-  var giriIcona = 0;
-  var cercaIcona = setInterval(function () {
-    giriIcona++;
-    try {
-      var r = radice();
-      var b = r && r.querySelector('button.chat-widget');
-      if (chatAperta()) segnaImpressione('chat_aperta');
-      else if (b && (b.offsetWidth || b.offsetHeight)) segnaImpressione('icona');
-    } catch (e) { segnala('kpi', e, 'impressione'); }
-    if (impressione || giriIcona > 120) clearInterval(cercaIcona);
-  }, 500);
+  // P263: al primo cambiamento del widget in cui l'icona (o la chat) si vede
+  Widget.aOgniCambio(function icona(r) {
+    if (impressione) return;
+    var b = r.querySelector('button.chat-widget');
+    if (chatAperta()) segnaImpressione('chat_aperta');
+    else if (b && (b.offsetWidth || b.offsetHeight)) segnaImpressione('icona');
+  });
 
   var viewer = document.querySelector('algho-viewer');
   if (viewer) {
@@ -2640,11 +2618,7 @@ function scordaCookieAlgho() {
     mo.observe(zona, { childList: true, subtree: true });
     leggiRisposte(rad);
   }
-  var t = setInterval(function () {
-    var rad = radice();
-    if (rad && rad.querySelector('.chat-body')) osserva(rad);
-  }, 1000);
-  setTimeout(function () { clearInterval(t); }, 300000);
+  Widget.aOgniCambio(function kpi(r) { if (r.querySelector('.chat-body')) osserva(r); });
 })();
 
 // ============================================================
@@ -2791,11 +2765,7 @@ function scordaCookieAlgho() {
     mo.observe(zona || radice, { childList: true, subtree: true, characterData: true });
   }
 
-  var t = setInterval(function () {
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot && host.shadowRoot.querySelector('.chat-body')) osserva(host.shadowRoot);
-  }, 800);
-  setTimeout(function () { clearInterval(t); }, 300000);
+  Widget.aOgniCambio(function scorrimento(r) { if (r.querySelector('.chat-body')) osserva(r); });
 })();
 
 // ============================================================
@@ -2892,12 +2862,14 @@ function scordaCookieAlgho() {
     raccogli(radice);
   }
 
-  var t = setInterval(function () {
-    avvolgi();
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot && host.shadowRoot.querySelector('.chat-body')) osserva(host.shadowRoot);
-  }, 500);
-  setTimeout(function () { clearInterval(t); }, 600000);
+  // P263: setContext si avvolge appena c'e' il player, e si ricontrolla a ogni cambiamento del widget e prima di ogni
+  // messaggio (se il player lo rimette, per esempio dopo "Ricomincia", si riavvolge prima che il messaggio parta)
+  Widget.quandoAlgho(function () { return window.algho && window.algho.setContext; }, avvolgi);
+  Widget.aOgniCambio(function stato(r) { avvolgi(); if (r.querySelector('.chat-body')) osserva(r); });
+  Widget.quando(function () {
+    var h = document.querySelector('algho-viewer');
+    if (h) ['alghoShow', 'alghoPreSendMessage'].forEach(function (ev) { h.addEventListener(ev, function () { avvolgi(); }); });
+  });
 })();
 
 // ============================================================
@@ -2940,11 +2912,7 @@ function scordaCookieAlgho() {
     }, true);
   }
 
-  var t = setInterval(function () {
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) { aggancia(host.shadowRoot); clearInterval(t); }
-  }, 600);
-  setTimeout(function () { clearInterval(t); }, 300000);
+  Widget.quando(aggancia);
 })();
 
 // ============================================================
@@ -2982,11 +2950,7 @@ function scordaCookieAlgho() {
     } catch (e) { segnala('pannello-lingua', e, 'bottone'); }
   }
 
-  var t = setInterval(function () {
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) aggiungi(host.shadowRoot);
-  }, 700);
-  setTimeout(function () { clearInterval(t); }, 600000);
+  Widget.aOgniCambio(aggiungi);
 })();
 
 // ============================================================
@@ -3093,13 +3057,7 @@ function scordaCookieAlgho() {
     } catch (e) { segnala('pannello', e, 'Ricomincia'); }
   }
 
-  var t = setInterval(function () {
-    var host = document.querySelector('algho-viewer');
-    if (!host || !host.shadowRoot) return;
-    marca(host.shadowRoot);
-    misuraRicomincia(host.shadowRoot);
-  }, 600);
-  setTimeout(function () { clearInterval(t); }, 600000);
+  Widget.aOgniCambio(function pannello(r) { marca(r); misuraRicomincia(r); });
 })();
 
 // ============================================================
@@ -3137,11 +3095,7 @@ function scordaCookieAlgho() {
     } catch (e) { segnala('benvenuto', e); }
   }
 
-  var t = setInterval(function () {
-    var host = document.querySelector('algho-viewer');
-    if (host && host.shadowRoot) traduci(host.shadowRoot);
-  }, 500);
-  setTimeout(function () { clearInterval(t); }, 600000);
+  Widget.aOgniCambio(traduci);
 })();
 
 })();
