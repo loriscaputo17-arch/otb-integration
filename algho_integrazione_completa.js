@@ -543,25 +543,25 @@ tag.setAttribute("limit-suggestion", "6");
   var locale = m ? m[1].toLowerCase() : (lingua === 'it' ? 'it-it' : 'en-gb');
   var urlPrivacy = '/' + locale + '/help?content=privacy-policy';
   var TESTI = {
-    it: { inizio: 'Ciao, sono Marni Agent\nSono qui per aiutarti con ordini, resi, prodotti e consigli di stile.',
+    it: { inizio: 'Ciao, sono l\u2019assistente AI di Marni\nPosso aiutarti con ordini, resi, prodotti e consigli di stile.',
           privacy: 'Continuando accetti la <a href="' + urlPrivacy + '" target="_blank">Privacy Policy</a> di Marni.',
           scrivi: 'Come posso aiutarti oggi?' },
-    en: { inizio: 'Hi, I am Marni Agent\nI am here to help you with orders, returns, products and style advice.',
+    en: { inizio: 'Hi, I\u2019m Marni\u2019s AI assistant\nI can help you with orders, returns, products and styling advice.',
           privacy: 'By continuing you accept Marni\'s <a href="' + urlPrivacy + '" target="_blank">Privacy Policy</a>.',
           scrivi: 'How can I help you today?' },
-    fr: { inizio: 'Bonjour, je suis Marni Agent\nJe suis l\u00e0 pour vous aider avec vos commandes, retours, produits et conseils de style.',
+    fr: { inizio: 'Bonjour, je suis l\u2019assistant IA de Marni\nJe peux vous aider avec vos commandes, retours, produits et conseils de style.',
           privacy: 'En continuant, vous acceptez la <a href="' + urlPrivacy + '" target="_blank">Politique de confidentialit\u00e9</a> de Marni.',
           scrivi: 'Comment puis-je vous aider aujourd\u2019hui\u00a0?' },
-    de: { inizio: 'Hallo, ich bin Marni Agent\nIch helfe Ihnen bei Bestellungen, Retouren, Produkten und Stilfragen.',
+    de: { inizio: 'Hallo, ich bin der KI-Assistent von Marni\nIch kann Ihnen bei Bestellungen, Retouren, Produkten und Stilberatung helfen.',
           privacy: 'Mit dem Fortfahren akzeptieren Sie die <a href="' + urlPrivacy + '" target="_blank">Datenschutzerkl\u00e4rung</a> von Marni.',
           scrivi: 'Wie kann ich Ihnen heute helfen?' },
-    es: { inizio: 'Hola, soy Marni Agent\nEstoy aqu\u00ed para ayudarte con pedidos, devoluciones, productos y consejos de estilo.',
+    es: { inizio: 'Hola, soy el asistente IA de Marni\nPuedo ayudarte con pedidos, devoluciones, productos y consejos de estilo.',
           privacy: 'Al continuar aceptas la <a href="' + urlPrivacy + '" target="_blank">Pol\u00edtica de privacidad</a> de Marni.',
           scrivi: '\u00bfC\u00f3mo puedo ayudarte hoy?' },
-    ja: { inizio: '\u3053\u3093\u306b\u3061\u306f\u3001Marni Agent \u3067\u3059\n\u3054\u6ce8\u6587\u3001\u8fd4\u54c1\u3001\u5546\u54c1\u3001\u30b9\u30bf\u30a4\u30ea\u30f3\u30b0\u306e\u3054\u76f8\u8ac7\u3092\u627f\u308a\u307e\u3059\u3002',
+    ja: { inizio: '\u3053\u3093\u306b\u3061\u306f\u3001Marni \u306e AI \u30a2\u30b7\u30b9\u30bf\u30f3\u30c8\u3067\u3059\n\u3054\u6ce8\u6587\u3001\u8fd4\u54c1\u3001\u5546\u54c1\u3001\u30b9\u30bf\u30a4\u30ea\u30f3\u30b0\u306e\u3054\u76f8\u8ac7\u3092\u627f\u308a\u307e\u3059\u3002',
           privacy: '\u7d9a\u884c\u3059\u308b\u3068\u3001Marni \u306e<a href="' + urlPrivacy + '" target="_blank">\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc</a>\u306b\u540c\u610f\u3057\u305f\u3082\u306e\u3068\u307f\u306a\u3055\u308c\u307e\u3059\u3002',
           scrivi: '\u672c\u65e5\u306f\u3069\u306e\u3088\u3046\u306a\u3054\u7528\u4ef6\u3067\u3057\u3087\u3046\u304b\uff1f' },
-    ko: { inizio: '\uc548\ub155\ud558\uc138\uc694, Marni Agent\uc785\ub2c8\ub2e4\n\uc8fc\ubb38, \ubc18\ud488, \uc81c\ud488, \uc2a4\ud0c0\uc77c \uc0c1\ub2f4\uc744 \ub3c4\uc640\ub4dc\ub9bd\ub2c8\ub2e4.',
+    ko: { inizio: '\uc548\ub155\ud558\uc138\uc694, Marni AI \uc5b4\uc2dc\uc2a4\ud134\ud2b8\uc785\ub2c8\ub2e4\n\uc8fc\ubb38, \ubc18\ud488, \uc81c\ud488, \uc2a4\ud0c0\uc77c \uc0c1\ub2f4\uc744 \ub3c4\uc640\ub4dc\ub9bd\ub2c8\ub2e4.',
           privacy: '\uacc4\uc18d\ud558\uba74 Marni\uc758 <a href="' + urlPrivacy + '" target="_blank">\uac1c\uc778\uc815\ubcf4 \ucc98\ub9ac\ubc29\uce68</a>\uc5d0 \ub3d9\uc758\ud558\ub294 \uac83\uc73c\ub85c \uac04\uc8fc\ub429\ub2c8\ub2e4.',
           scrivi: '\uc624\ub298 \ubb34\uc5c7\uc744 \ub3c4\uc640\ub4dc\ub9b4\uae4c\uc694?' }
   };
@@ -576,17 +576,19 @@ tag.setAttribute("limit-suggestion", "6");
   // sito come gli altri testi - lasciata in italiano, un cliente giapponese
   // leggerebbe "Come posso aiutarti oggi?" sotto la sua conversazione.
   tag.setAttribute("input-placeholder", t.scrivi);
+  // MCR-4846 (22/11): un nome solo, "Assistente AI Marni" / "Marni AI Assistant", nell'intestazione e nel
+  // benvenuto qui sopra (prima "Assistente AI" e "Marni Agent").
   // P197 (MCR-4644): "Assistente AI" e "Inizia la conversazione" erano scritti
   // a mano nel CSS, quindi restavano in italiano in tutte le lingue. Ora il
   // testo viaggia in due variabili CSS e il foglio le usa con content: var().
   var ETICHETTE = {
-    it: ['Assistente AI', 'Inizia la conversazione'],
-    en: ['AI Assistant', 'Start the conversation'],
-    fr: ['Assistant IA', 'D\u00e9marrer la conversation'],
-    de: ['KI-Assistent', 'Gespr\u00e4ch starten'],
-    es: ['Asistente IA', 'Iniciar la conversaci\u00f3n'],
-    ja: ['AI\u30a2\u30b7\u30b9\u30bf\u30f3\u30c8', '\u4f1a\u8a71\u3092\u59cb\u3081\u308b'],
-    ko: ['AI \uc5b4\uc2dc\uc2a4\ud134\ud2b8', '\ub300\ud654 \uc2dc\uc791\ud558\uae30']
+    it: ['Assistente AI Marni', 'Inizia la conversazione'],
+    en: ['Marni AI Assistant', 'Start the conversation'],
+    fr: ['Assistant IA Marni', 'D\u00e9marrer la conversation'],
+    de: ['Marni KI-Assistent', 'Gespr\u00e4ch starten'],
+    es: ['Asistente IA de Marni', 'Iniciar la conversaci\u00f3n'],
+    ja: ['Marni AI\u30a2\u30b7\u30b9\u30bf\u30f3\u30c8', '\u4f1a\u8a71\u3092\u59cb\u3081\u308b'],
+    ko: ['Marni AI \uc5b4\uc2dc\uc2a4\ud134\ud2b8', '\ub300\ud654 \uc2dc\uc791\ud558\uae30']
   };
   var __et = ETICHETTE[lingua] || ETICHETTE.en;
   tag.style.setProperty('--mr-titolo', JSON.stringify(__et[0]));
@@ -3097,5 +3099,43 @@ function scordaCookieAlgho() {
 
   Widget.aOgniCambio(traduci);
 })();
+
+// ============================================================
+// 21. TITOLO DELLA SCHERMATA D'AVVIO SU PIU' RIGHE (MCR-4846, P264)
+// Il player mette tutto start-message in un solo paragrafo; il foglio del tema
+// ingrandisce la prima riga (::first-line) in un box di 300px. Con il nome nuovo
+// ("Ciao, sono l'assistente AI di Marni", in giapponese 460px a 24px) la frase
+// andava a capo e il pezzo sotto restava piccolo. Qui la frase prima dell'a-capo
+// va in un elemento suo, grande anche su due righe, e il resto resta sotto. Il
+// player rimette il testo quando ridisegna la schermata: si rifa' a ogni
+// cambiamento del widget.
+// ============================================================
+(function titoloAvvio() {
+  var CSS =
+    '.chat-player-permission-text.mr-avvio-diviso::first-line{font-size:inherit;line-height:inherit}' +
+    '.mr-avvio-titolo{display:block;font-size:24px;line-height:30px;margin-bottom:12px}' +
+    '@media (max-height:620px){.mr-avvio-titolo{font-size:20px;line-height:26px;margin-bottom:8px}}';
+  function dividi(radice) {
+    var testi = radice.querySelectorAll('.chat-player-permission-text');
+    if (!testi.length) return;
+    if (!radice.querySelector('style[data-mr-avvio]')) {
+      var st = document.createElement('style'); st.setAttribute('data-mr-avvio', '1'); st.textContent = CSS; radice.appendChild(st);
+    }
+    Array.prototype.forEach.call(testi, function (p) {
+      if (p.querySelector('.mr-avvio-titolo')) return;
+      var t = p.textContent || '', i = t.indexOf('\n');
+      if (i < 1) return;
+      var a = document.createElement('span');
+      a.className = 'mr-avvio-titolo';
+      a.textContent = t.slice(0, i);
+      p.textContent = '';
+      p.appendChild(a);
+      p.appendChild(document.createTextNode(t.slice(i + 1)));
+      p.classList.add('mr-avvio-diviso');
+    });
+  }
+  Widget.aOgniCambio(dividi);
+})();
+
 
 })();
