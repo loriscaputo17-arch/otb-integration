@@ -21,6 +21,38 @@ window.__mrIntegrazioneAlgho = true;
 // - Snippet GPS per lo Store Locator
 // ============================================================
 
+// ---------- 0. REGISTRO DEGLI ERRORI (MCR-4860, P262) ----------
+// Prima ogni fallimento finiva in un catch vuoto: il cliente vedeva una funzione
+// che non faceva niente e chi sviluppa non aveva nessun segnale. Ora ogni errore
+// si scrive in console con il nome del modulo ("[Marni chat][carrello] ...") e,
+// se sul sito c'e' uno strumento di monitoring (Sentry, Datadog RUM, New Relic,
+// Dynatrace), gli si manda. Lo stesso errore si scrive una volta sola (poi si
+// conta): un timer che fallisce ogni mezzo secondo non riempie la console.
+// Nei messaggi solo testo dell'errore, controller e codice HTTP: mai email,
+// customerId, numeri d'ordine o testi del cliente.
+// Diagnostica da console: window.__marniErrori()
+var _mrErrori = null;
+function segnala(modulo, e, dettaglio) {
+  try {
+    _mrErrori = _mrErrori || { visti: {}, elenco: [] };
+    var msg = String((e && (e.message || e)) || 'errore').slice(0, 200);
+    var testo = '[Marni chat][' + modulo + '] ' + msg + (dettaglio ? ' (' + dettaglio + ')' : '');
+    var v = _mrErrori.visti[testo];
+    if (v) { v.volte++; return; }
+    if (_mrErrori.elenco.length >= 100) return;
+    v = _mrErrori.visti[testo] = { modulo: modulo, errore: msg, dettaglio: dettaglio || '', volte: 1, prima: new Date().toISOString() };
+    _mrErrori.elenco.push(v);
+    if (typeof console !== 'undefined' && console.warn) console.warn(testo);
+    var err = e instanceof Error ? e : new Error(msg);
+    var dati = { fonte: 'marni-chat', modulo: modulo, dettaglio: dettaglio || '' };
+    if (window.Sentry && typeof window.Sentry.captureException === 'function') window.Sentry.captureException(err, { tags: dati });
+    else if (window.DD_RUM && typeof window.DD_RUM.addError === 'function') window.DD_RUM.addError(err, dati);
+    else if (window.newrelic && typeof window.newrelic.noticeError === 'function') window.newrelic.noticeError(err, dati);
+    else if (window.dtrum && typeof window.dtrum.reportError === 'function') window.dtrum.reportError(err);
+  } catch (x) { /* il registro degli errori non deve mai rompere lo script */ }
+}
+window.__marniErrori = function () { return _mrErrori ? _mrErrori.elenco.slice() : []; };
+
 // ---------- 1. Helper AJWT ----------
 function b64url(obj) {
   var json = JSON.stringify(obj);
@@ -63,7 +95,7 @@ function genereProfilo() {
     var g = String(u.customer_gender || '').trim().toLowerCase();
     if (/^(f|female|donna|woman|2)$/.test(g)) return 'donna';
     if (/^(m|male|uomo|man|1)$/.test(g)) return 'uomo';
-  } catch (e) {}
+  } catch (e) { /* utag_data assente o diverso: il genere resta vuoto e la ricerca chiede la linea */ }
   return '';
 }
 // legge un cookie per nome
@@ -85,7 +117,7 @@ function leggiCookie(nome) {
       var p = parti[i].trim();
       if (p.indexOf(nome + '=') === 0) return decodeURIComponent(p.substring(nome.length + 1));
     }
-  } catch (e) {}
+  } catch (e) { /* cookie con codifica non valida: si tratta come assente */ }
   return '';
 }
 
@@ -170,19 +202,19 @@ window.askGeoAndFindStore = function () {
       try {
         var f = window.algho && window.algho.sendUserMessage;
         if (f) f(ok ? 'Cerca la boutique più vicina a me' : 'Cerca una boutique Marni');
-      } catch (e) {}
+      } catch (e) { segnala('algho', e, 'sendUserMessage'); }
     });
     return;
   }
   function send(msg) {
-    try { if (window.algho && window.algho.sendUserMessage) { window.algho.sendUserMessage(msg); } } catch (e) {}
+    try { if (window.algho && window.algho.sendUserMessage) { window.algho.sendUserMessage(msg); } } catch (e) { segnala('algho', e, 'sendUserMessage'); }
   }
   function setCtx(v) {
-    try { if (window.algho && window.algho.setContext) { window.algho.setContext(v); } } catch (e) {}
+    try { if (window.algho && window.algho.setContext) { window.algho.setContext(v); } } catch (e) { segnala('algho', e, 'setContext'); }
   }
   // avviso al cliente dentro la chat: mai un alert() del browser
   function avvisa(testo) {
-    try { if (window.algho && window.algho.sendBotMessage) { window.algho.sendBotMessage(testo); } } catch (e) {}
+    try { if (window.algho && window.algho.sendBotMessage) { window.algho.sendBotMessage(testo); } } catch (e) { segnala('algho', e, 'sendBotMessage'); }
   }
   // se la geolocalizzazione non e' supportata, avviso senza generare loop di messaggi
   if (!navigator.geolocation) {
@@ -247,7 +279,7 @@ var ControllerSFCC = (function () {
     try {
       var cq = window.CQuotient;
       if (cq && valido(cq.siteId, cq.locale)) return { sito: cq.siteId, locale: cq.locale, fonte: 'CQuotient' };
-    } catch (e) {}
+    } catch (e) { /* window.CQuotient non leggibile: sito e locale si ricavano dalla URL, qui sotto */ }
     // 2. mercato dalla URL
     var m = String(location.pathname || '').match(/^\/([a-z]{2})-([a-z]{2})(\/|$)/i);
     if (m) {
@@ -268,7 +300,7 @@ var ControllerSFCC = (function () {
     if (!avvisato) {
       avvisato = true;
       try { console.error('[Marni chat] MCR-4858: sito e locale SFCC non trovati (niente window.CQuotient, mercato "' +
-        location.pathname + '" non riconosciuto). Carrello, mini-carrello e preferiti dalla chat disattivati: nessuna chiamata parte verso un sito di ripiego.'); } catch (e) {}
+        location.pathname + '" non riconosciuto). Carrello, mini-carrello e preferiti dalla chat disattivati: nessuna chiamata parte verso un sito di ripiego.'); } catch (e) { /* console non disponibile: niente da fare */ }
     }
     return null;
   }
@@ -304,7 +336,7 @@ var MemoriaChat = (function () {
       return m && m.u === utente() && Date.now() - (m.t || 0) < DURATA ? m : nuova();
     } catch (e) { return nuova(); }
   }
-  function scrivi(m) { try { m.t = Date.now(); sessionStorage.setItem(CHIAVE, JSON.stringify(m)); } catch (e) {} }
+  function scrivi(m) { try { m.t = Date.now(); sessionStorage.setItem(CHIAVE, JSON.stringify(m)); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ } }
   function impronta(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
   function firma(x) {
     var dati = Array.prototype.map.call(x.querySelectorAll('[data-m], [data-ids]'), function (y) { return (y.getAttribute('data-ids') || '') + '|' + (y.getAttribute('data-m') || ''); });
@@ -336,7 +368,7 @@ var MemoriaChat = (function () {
     vedi: function (k) { var m = leggi(); m.visti[k] = 1; scrivi(m); },
     fatto: function (k) { return leggi().fatti[k] || null; },
     fai: function (k, dati) { var m = leggi(); m.fatti[k] = dati; m.visti[k] = 1; scrivi(m); },
-    scorda: function () { try { sessionStorage.removeItem(CHIAVE); } catch (e) {} }
+    scorda: function () { try { sessionStorage.removeItem(CHIAVE); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ } }
   };
 })();
 
@@ -417,7 +449,7 @@ var CSS_SORGENTE = "algho";
   try {
     var q = (location.search.match(/[?&]mr-css=([a-z]+)/i) || [])[1];
     if (q && CSS_TEMA[q.toLowerCase()]) CSS_SORGENTE = q.toLowerCase();
-  } catch (e) {}
+  } catch (e) { /* parametro di prova mr-css nella URL non leggibile: resta il tema di default */ }
 })();
 tag.setAttribute("theme-css", CSS_TEMA[CSS_SORGENTE] || CSS_TEMA.github);
 tag.setAttribute("widget-border-color", "#000000");
@@ -521,8 +553,8 @@ document.body.appendChild(script);
     var msg = el.getAttribute('data-m') || '';
     var a = window.algho;
     if (!a) return;
-    try { if (id && a.setContext) a.setContext(id); } catch (e) {}
-    try { if (a.sendUserMessage) a.sendUserMessage(msg); } catch (e) {}
+    try { if (id && a.setContext) a.setContext(id); } catch (e) { segnala('algho', e, 'setContext'); }
+    try { if (a.sendUserMessage) a.sendUserMessage(msg); } catch (e) { segnala('algho', e, 'sendUserMessage'); }
   }
   // P231 (14/10/2026): il flusso carrello risponde con un bottone che porta
   // l'EAN della variante (data-ids). Il carrello vero e' quello del sito, e ci
@@ -539,10 +571,18 @@ document.body.appendChild(script);
     var k = el.getAttribute('data-mr-k') || MemoriaChat.chiave(radice, el, '.mr-aggiungi');
     var carta = el.parentNode && el.parentNode.querySelector ? el.parentNode.querySelector('.mr-card-nome') : null;
     var nome = el.getAttribute('data-nome') || (carta ? carta.textContent : '');
+    // MCR-4860: se il sito non ha aggiunto niente si resta qui e si dice in chat, sotto il bottone (prima si andava
+    // al carrello comunque, e il cliente lo trovava senza il capo)
+    var avviso = function () {
+      var p = el.parentNode && el.parentNode.querySelector ? el.parentNode.querySelector('.mr-esito-aggiungi') : null;
+      if (!p) { p = document.createElement('p'); p.className = 'mr-intro mr-esito-aggiungi'; el.parentNode && el.parentNode.insertBefore(p, el.nextSibling); }
+      p.textContent = L.errore;
+    };
     window.trasferisciAlCarrello(ids, false).then(function (fatti) {
-      if (fatti) MemoriaChat.fai(k, { testo: L.fatto + nome + '.', vai: L.vai, href: '/' + loc + '/cart' });
+      if (!fatti) { avviso(); return; }
+      MemoriaChat.fai(k, { testo: L.fatto + nome + '.', vai: L.vai, href: '/' + loc + '/cart' });
       location.href = '/' + loc + '/cart';
-    });
+    }, function (e) { segnala('carrello', e, 'aggiungi'); avviso(); });
   }
   function chiudiPannello(radice) {
     var p = radice.querySelector('.mr-sheet');
@@ -585,13 +625,13 @@ document.body.appendChild(script);
         esito.parentNode && esito.parentNode.insertBefore(a, esito.nextSibling);
         // 05/11: ricordata prima di sincronizzare, che sulla pagina carrello ricarica la pagina
         if (k) MemoriaChat.fai(k, { testo: esito.textContent, vai: L.vai, href: '/' + loc + '/cart' });
-        try { if (window.__sincronizzaCarrello) window.__sincronizzaCarrello(); } catch (e) {}
-        try { eventoGA('add_to_cart', { source: 'chat', items: ids.map(function (x) { return { item_id: x }; }) }); } catch (e) {}
+        try { if (window.__sincronizzaCarrello) window.__sincronizzaCarrello(); } catch (e) { segnala('carrello', e, 'sincronizza'); }
+        try { eventoGA('add_to_cart', { source: 'chat', items: ids.map(function (x) { return { item_id: x }; }) }); } catch (e) { segnala('analytics', e, 'add_to_cart'); }
       } else {
         esito.textContent = L.errore;
         if (riapri) riapri.style.removeProperty('display');
       }
-    }, function () { esito.textContent = L.errore; if (riapri) riapri.style.removeProperty('display'); });
+    }, function (e) { segnala('carrello', e, 'aggiungi taglia'); esito.textContent = L.errore; if (riapri) riapri.style.removeProperty('display'); });
   }
   function risali(el, radice, classe) {
     while (el && el !== radice && !(el.classList && el.classList.contains(classe))) el = el.parentNode;
@@ -623,7 +663,7 @@ document.body.appendChild(script);
         ev.stopPropagation();
         if (inv.getAttribute('data-mr-inviato')) return;   // un tocco solo
         inv.setAttribute('data-mr-inviato', '1');
-        try { if (window.algho && window.algho.sendUserMessage) window.algho.sendUserMessage(inv.getAttribute('data-m') || ''); } catch (e) {}
+        try { if (window.algho && window.algho.sendUserMessage) window.algho.sendUserMessage(inv.getAttribute('data-m') || ''); } catch (e) { segnala('algho', e, 'sendUserMessage'); }
         return;
       }
       // P232 (14/10/2026): le taglie del pannello dal basso. Sono <span> e non
@@ -648,7 +688,7 @@ document.body.appendChild(script);
         // niente piu' "Confermi e lo metto nel carrello?".
         chiudiPannello(radice);
         if (tg.getAttribute('data-ids') && window.trasferisciAlCarrello) { aggiungiTaglia(radice, tg); return; }
-        try { if (window.algho && window.algho.sendUserMessage) window.algho.sendUserMessage(tg.getAttribute('data-m')); } catch (e) {}
+        try { if (window.algho && window.algho.sendUserMessage) window.algho.sendUserMessage(tg.getAttribute('data-m')); } catch (e) { segnala('algho', e, 'sendUserMessage'); }
       }
     }, true);
   }
@@ -754,7 +794,7 @@ document.body.appendChild(script);
 // quando un'altra scheda cambia i dati del cliente. impostaIdentitaAlgho() manda
 // il token solo se l'identita' e' cambiata: chiamarla in piu' non costa niente.
 (function identitaSuEventi() {
-  function ricontrolla() { try { impostaIdentitaAlgho(); } catch (e) {} }
+  function ricontrolla() { try { impostaIdentitaAlgho(); } catch (e) { segnala('identita', e); } }
   var host = document.querySelector('algho-viewer');
   if (host) {
     host.addEventListener('alghoShow', ricontrolla);
@@ -806,10 +846,10 @@ function eventoGA(nome, dati) {
     for (var j in parametri) ev[j] = parametri[j];
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push(ev);
-  } catch (e) {}
+  } catch (e) { segnala('analytics', e, 'dataLayer'); }
   if (conGTM()) return;
   // gtag arriva qualche secondo dopo la pagina: fino ad allora gli eventi aspettano
-  if (typeof window.gtag === 'function') { try { window.gtag('event', nome, parametri); } catch (e) {} return; }
+  if (typeof window.gtag === 'function') { try { window.gtag('event', nome, parametri); } catch (e) { segnala('analytics', e, 'gtag'); } return; }
   _codaGA.push([nome, parametri]);
   if (_codaGA.length > 1) return;
   var giri = 0;
@@ -818,7 +858,7 @@ function eventoGA(nome, dati) {
     if (typeof window.gtag === 'function') {
       clearInterval(attesa);
       var coda = _codaGA; _codaGA = [];
-      coda.forEach(function (x) { try { window.gtag('event', x[0], x[1]); } catch (e) {} });
+      coda.forEach(function (x) { try { window.gtag('event', x[0], x[1]); } catch (e) { segnala('analytics', e, 'gtag'); } });
     } else if (giri > 60) { clearInterval(attesa); _codaGA = []; }
   }, 500);
 }
@@ -843,7 +883,7 @@ function eventoGA(nome, dati) {
           return;
         }
       }
-    } catch (err) {}
+    } catch (err) { segnala('analytics', err, 'clic'); }
   }, true);
 })();
 
@@ -1007,7 +1047,7 @@ function eventoGA(nome, dati) {
       // fermo sul capo di prima fa comporre look attorno al prodotto sbagliato.
       window.algho.setContext(pid ? pid : '');
       ultimoInviato = url;
-    } catch (e) {}
+    } catch (e) { segnala('contesto-pagina', e); }
   }
 
   // all'avvio, appena il widget e' pronto
@@ -1072,7 +1112,7 @@ function eventoGA(nome, dati) {
       var l = v ? v.split(',') : [];
       if (l.indexOf(tipo) === -1) l.push(tipo);
       sessionStorage.setItem(CONFIG.chiaveSessione, l.join(','));
-    } catch (e) {}
+    } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
   }
 
   // ---------- il cliente ha gia' scritto? allora lasciamolo fare ----------
@@ -1104,7 +1144,7 @@ function eventoGA(nome, dati) {
       // il campo di scrittura contiene testo: sta digitando
       var input = radice.querySelector('input[type="text"], textarea, [contenteditable="true"]');
       if (input && String(input.value || input.textContent || '').trim().length > 1) return true;
-    } catch (e) {}
+    } catch (e) { segnala('proattivo', e, 'cliente ha scritto?'); }
     return false;
   }
 
@@ -1149,9 +1189,9 @@ function eventoGA(nome, dati) {
     // MCR-4550: mai riaprire dopo una chiusura esplicita, e una sola apertura
     // automatica per sessione. Sulle altre pagine resta il life signal del bubble.
     if (window.marniChatChiusaDalCliente && window.marniChatChiusaDalCliente()) return false;
-    try { if (sessionStorage.getItem('marni_proattivo_aperto') === '1') return false; } catch (e) {}
+    try { if (sessionStorage.getItem('marni_proattivo_aperto') === '1') return false; } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
     segnaFatto(tipo);
-    try { sessionStorage.setItem('marni_proattivo_aperto', '1'); } catch (e) {}
+    try { sessionStorage.setItem('marni_proattivo_aperto', '1'); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
     try {
       if (contesto && window.algho.setContext) window.algho.setContext(contesto);
       // teniamo l'agente allineato alla pagina corrente
@@ -1337,7 +1377,7 @@ function eventoGA(nome, dati) {
 
   // per provarlo subito da console, senza aspettare:
   window.__proattivoTest = function (tipo, forza) {
-    try { sessionStorage.removeItem(CONFIG.chiaveSessione); } catch (e) {}
+    try { sessionStorage.removeItem(CONFIG.chiaveSessione); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
     if (forza !== false) { clienteHaScritto = false; chatApertaOra = false; }
     var t = tipo || tipoPagina();
     var partito = proponi(t, T[t] || T.prodotto, t === 'prodotto' ? idProdotto() : null, INV[t]);
@@ -1358,11 +1398,11 @@ function eventoGA(nome, dati) {
   var CHIAVE = 'algho_posizione';
 
   function salva(lat, lon){
-    try{ sessionStorage.setItem(CHIAVE, lat + ',' + lon); }catch(e){}
+    try{ sessionStorage.setItem(CHIAVE, lat + ',' + lon); }catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
     try{
       if (window.algho && window.algho.setGpsLocation) window.algho.setGpsLocation(lat, lon);
       if (window.algho && window.algho.setContext) window.algho.setContext('GPS:' + lat + ',' + lon);
-    }catch(e){}
+    }catch (e) { segnala('algho', e, 'setGpsLocation'); }
   }
 
   function salvata(){
@@ -1406,9 +1446,9 @@ function eventoGA(nome, dati) {
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'geolocation' }).then(function(st){
         if (st.state === 'granted') window.chiediPosizione();
-      }).catch(function(){});
+      }).catch(function(){ /* Permissions API che rifiuta (alcuni browser): la posizione si chiede solo dal bottone */ });
     }
-  }catch(e){}
+  }catch (e) { /* Permissions API non supportata (browser vecchi): la posizione si chiede solo dal bottone */ }
 })();
 
 
@@ -1461,8 +1501,8 @@ function eventoGA(nome, dati) {
             }
           });
         })
-        .catch(function(){});
-    }catch(e){}
+        .catch(function(e){ segnala('carrello', e, 'Cart-MiniCartShow'); });
+    }catch (e) { segnala('carrello', e, 'mini-carrello'); }
   }
 
   // 05/11/2026: l'esito scritto dallo script stesso (.mr-esito-taglia) non conta: chi ha aggiunto ha gia'
@@ -1500,7 +1540,7 @@ function eventoGA(nome, dati) {
         }
       });
       mo.observe(radice, { childList: true, subtree: true });
-    }catch(e){}
+    }catch (e) { segnala('carrello', e, 'osservatore'); }
   }
 
   var att = 0;
@@ -1530,8 +1570,11 @@ function eventoGA(nome, dati) {
       credentials: 'include',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
       body: 'pid=' + encodeURIComponent(pid) + '&quantity=' + (quantita || 1)
-    }).then(function(r){ return r.ok ? r.json() : null; })
-      .catch(function(){ return null; });
+    }).then(function(r){
+        if (!r.ok) { segnala('carrello', 'HTTP ' + r.status, 'Cart-AddProduct'); return null; }
+        return r.json();
+      })
+      .catch(function(e){ segnala('carrello', e, 'Cart-AddProduct'); return null; });
   }
 
   // Trasferisce i capi e porta al carrello. Gli id sono gli EAN delle varianti,
@@ -1544,6 +1587,7 @@ function eventoGA(nome, dati) {
       return p.then(function(){
         return aggiungiUno(pid, 1).then(function(res){
           if (res && res.error === false) fatti++;
+          else if (res) segnala('carrello', 'il sito non ha aggiunto il capo', 'Cart-AddProduct');
         });
       });
     }, Promise.resolve());
@@ -1618,14 +1662,14 @@ function eventoGA(nome, dati) {
           });
         });
         // il totale da Cart-GetCart (numero e valuta), formattato nella lingua della pagina
-        return ControllerSFCC.fetch('Cart-GetCart', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        return ControllerSFCC.fetch('Cart-GetCart', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function (e) { segnala('carrello', e, 'Cart-GetCart'); return null; })
           .then(function (c) {
             var tot = '';
             // stesso formato delle righe del sito ("€1.495,00"): si sostituisce il numero nel prezzo della prima riga
             try { if (c && c.total_with_vat != null && righe.length) {
               var num = new Intl.NumberFormat(document.documentElement.lang || 'it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(Number(c.total_with_vat));
               tot = /\d/.test(righe[0].prezzo) ? righe[0].prezzo.replace(/\d[\d.,\s\u00a0\u202f]*\d|\d/, num) : num + ' ' + (c.currency || '');
-            } } catch (e) {}
+            } } catch (e) { segnala('carrello', e, 'totale'); }
             return { righe: righe, totale: tot };
           });
       });
@@ -1634,14 +1678,17 @@ function eventoGA(nome, dati) {
     if (!r.azione) return Promise.resolve(false);
     var u = r.azione + (r.azione.indexOf('?') >= 0 ? '&' : '?') + 'pid=' + encodeURIComponent(r.pid) + '&uuid=' + encodeURIComponent(r.uuid);
     return fetch(u, { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-      .then(function (x) { return x.ok ? x.json().catch(function () { return {}; }) : null; })
-      .then(function (j) { return !!j && j.error !== true; })
-      .catch(function () { return false; });
+      .then(function (x) {
+        if (!x.ok) { segnala('carrello', 'HTTP ' + x.status, 'Cart-RemoveProductLineItem'); return null; }
+        return x.json().catch(function () { return {}; /* risposta non JSON ma 200: la riga e' tolta */ });
+      })
+      .then(function (j) { if (j && j.error === true) segnala('carrello', 'il sito non ha tolto la riga', 'Cart-RemoveProductLineItem'); return !!j && j.error !== true; })
+      .catch(function (e) { segnala('carrello', e, 'Cart-RemoveProductLineItem'); return false; });
   }
   function aggiornaMiniCarrello() {
     // il contatore del sito: lo stesso evento che il sito usa dopo una modifica
-    try { document.dispatchEvent(new CustomEvent('cart:update')); } catch (e) {}
-    try { if (window.jQuery) window.jQuery('body').trigger('cart:update'); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent('cart:update')); } catch (e) { segnala('carrello', e, 'cart:update'); }
+    try { if (window.jQuery) window.jQuery('body').trigger('cart:update'); } catch (e) { segnala('carrello', e, 'cart:update jQuery'); }
   }
 
   function disegna(box, esito) {
@@ -1668,7 +1715,7 @@ function eventoGA(nome, dati) {
       });
       if (dati.totale) { var tt = el('div', 'mr-riepilogo-totale'); tt.appendChild(el('span', '', L.totale)); tt.appendChild(el('span', '', dati.totale)); box.appendChild(tt); }
       if (azione === 'svuota') { var s = el('span', 'mr-svuota', L.svuota); s.__righe = dati.righe; box.appendChild(s); }
-    }).catch(function () { box.textContent = ''; box.appendChild(el('div', 'mr-riepilogo-esito', L.carica)); });
+    }).catch(function (e) { segnala('carrello', e, 'riepilogo'); box.textContent = ''; box.appendChild(el('div', 'mr-riepilogo-esito', L.carica)); });
   }
 
   function attacca(radice) {
@@ -1717,13 +1764,13 @@ function eventoGA(nome, dati) {
 // (Wishlist-RemoveProduct, POST pid).
 (function PreferitiInChat() {
   var T = {
-    it: { salva: 'Salva nei preferiti', salvato: '♥ Salvato nei preferiti', errore: 'Non sono riuscito a salvarlo: riprova dal cuore sulla scheda del capo.', vuoto: 'Non hai ancora capi nei preferiti.', rimuovi: 'Rimuovi', tolto: 'Rimosso dai preferiti.', carica: 'Non riesco a leggere i preferiti in questo momento.' },
-    en: { salva: 'Save to wishlist', salvato: '♥ Saved to your wishlist', errore: 'I could not save it: please use the heart on the product page.', vuoto: 'Your wishlist is empty.', rimuovi: 'Remove', tolto: 'Removed from your wishlist.', carica: 'I cannot read your wishlist right now.' },
-    fr: { salva: 'Ajouter aux favoris', salvato: '♥ Ajouté aux favoris', errore: 'Je n’ai pas pu l’ajouter : utilisez le cœur sur la fiche produit.', vuoto: 'Vos favoris sont vides.', rimuovi: 'Supprimer', tolto: 'Supprimé des favoris.', carica: 'Je ne peux pas lire vos favoris pour le moment.' },
-    de: { salva: 'Zur Wunschliste', salvato: '♥ Zur Wunschliste hinzugefügt', errore: 'Speichern nicht möglich: bitte das Herz auf der Produktseite verwenden.', vuoto: 'Ihre Wunschliste ist leer.', rimuovi: 'Entfernen', tolto: 'Von der Wunschliste entfernt.', carica: 'Die Wunschliste kann gerade nicht gelesen werden.' },
-    es: { salva: 'Guardar en favoritos', salvato: '♥ Guardado en favoritos', errore: 'No he podido guardarlo: usa el corazón de la ficha del producto.', vuoto: 'Tu lista de favoritos está vacía.', rimuovi: 'Eliminar', tolto: 'Eliminado de favoritos.', carica: 'No puedo leer tus favoritos en este momento.' },
-    ja: { salva: 'ウィッシュリストに追加', salvato: '♥ ウィッシュリストに追加しました', errore: '追加できませんでした。商品ページのハートをお使いください。', vuoto: 'ウィッシュリストは空です。', rimuovi: '削除', tolto: '削除しました。', carica: '現在ウィッシュリストを読み込めません。' },
-    ko: { salva: '위시리스트에 추가', salvato: '♥ 위시리스트에 추가되었습니다', errore: '추가하지 못했습니다. 상품 페이지의 하트를 이용해 주세요.', vuoto: '위시리스트가 비어 있습니다.', rimuovi: '삭제', tolto: '삭제되었습니다.', carica: '지금은 위시리스트를 불러올 수 없습니다.' }
+    it: { salva: 'Salva nei preferiti', salvato: '♥ Salvato nei preferiti', errore: 'Non sono riuscito a salvarlo: riprova dal cuore sulla scheda del capo.', vuoto: 'Non hai ancora capi nei preferiti.', rimuovi: 'Rimuovi', tolto: 'Rimosso dai preferiti.', erroreTogli: 'Non sono riuscito a toglierlo: riprova dalla pagina dei preferiti.', carica: 'Non riesco a leggere i preferiti in questo momento.' },
+    en: { salva: 'Save to wishlist', salvato: '♥ Saved to your wishlist', errore: 'I could not save it: please use the heart on the product page.', vuoto: 'Your wishlist is empty.', rimuovi: 'Remove', tolto: 'Removed from your wishlist.', erroreTogli: 'I could not remove it: please try again from your wishlist page.', carica: 'I cannot read your wishlist right now.' },
+    fr: { salva: 'Ajouter aux favoris', salvato: '♥ Ajouté aux favoris', errore: 'Je n’ai pas pu l’ajouter : utilisez le cœur sur la fiche produit.', vuoto: 'Vos favoris sont vides.', rimuovi: 'Supprimer', tolto: 'Supprimé des favoris.', erroreTogli: 'Je n’ai pas pu le supprimer : réessayez depuis la page des favoris.', carica: 'Je ne peux pas lire vos favoris pour le moment.' },
+    de: { salva: 'Zur Wunschliste', salvato: '♥ Zur Wunschliste hinzugefügt', errore: 'Speichern nicht möglich: bitte das Herz auf der Produktseite verwenden.', vuoto: 'Ihre Wunschliste ist leer.', rimuovi: 'Entfernen', tolto: 'Von der Wunschliste entfernt.', erroreTogli: 'Entfernen nicht möglich: bitte auf der Wunschlisten-Seite erneut versuchen.', carica: 'Die Wunschliste kann gerade nicht gelesen werden.' },
+    es: { salva: 'Guardar en favoritos', salvato: '♥ Guardado en favoritos', errore: 'No he podido guardarlo: usa el corazón de la ficha del producto.', vuoto: 'Tu lista de favoritos está vacía.', rimuovi: 'Eliminar', tolto: 'Eliminado de favoritos.', erroreTogli: 'No he podido eliminarlo: inténtalo desde la página de favoritos.', carica: 'No puedo leer tus favoritos en este momento.' },
+    ja: { salva: 'ウィッシュリストに追加', salvato: '♥ ウィッシュリストに追加しました', errore: '追加できませんでした。商品ページのハートをお使いください。', vuoto: 'ウィッシュリストは空です。', rimuovi: '削除', tolto: '削除しました。', erroreTogli: '削除できませんでした。ウィッシュリストのページからお試しください。', carica: '現在ウィッシュリストを読み込めません。' },
+    ko: { salva: '위시리스트에 추가', salvato: '♥ 위시리스트에 추가되었습니다', errore: '추가하지 못했습니다. 상품 페이지의 하트를 이용해 주세요.', vuoto: '위시리스트가 비어 있습니다.', rimuovi: '삭제', tolto: '삭제되었습니다.', erroreTogli: '삭제하지 못했습니다. 위시리스트 페이지에서 다시 시도해 주세요.', carica: '지금은 위시리스트를 불러올 수 없습니다.' }
   };
   var L = T[linguaPagina()] || T.en;
   var CSS = '.mr-preferiti{cursor:pointer}' +
@@ -1738,12 +1785,15 @@ function eventoGA(nome, dati) {
     return ControllerSFCC.fetch(nome, { method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
       body: 'pid=' + encodeURIComponent(pid) + (nome === 'Wishlist-AddProduct' ? '&optionId=&optionVal=' : '') })
-      .then(function (r) { return r.ok ? r.json().catch(function () { return {}; }) : null; })
-      .then(function (j) { return !!j && j.success !== false && j.error !== true; })
-      .catch(function () { return false; });
+      .then(function (r) {
+        if (!r.ok) { segnala('preferiti', 'HTTP ' + r.status, nome); return null; }
+        return r.json().catch(function () { return {}; /* risposta non JSON ma 200: fatto */ });
+      })
+      .then(function (j) { var ok = !!j && j.success !== false && j.error !== true; if (j && !ok) segnala('preferiti', 'il sito ha rifiutato', nome); return ok; })
+      .catch(function (e) { segnala('preferiti', e, nome); return false; });
   }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-  function aggiornaIcona() { try { if (window.jQuery) window.jQuery('body').trigger('wishlist:update'); } catch (e) {} }
+  function aggiornaIcona() { try { if (window.jQuery) window.jQuery('body').trigger('wishlist:update'); } catch (e) { segnala('preferiti', e, 'wishlist:update'); } }
   function disegna(box, esito) {
     box.textContent = '';
     if (esito) box.appendChild(el('div', 'mr-pref-esito', esito));
@@ -1759,7 +1809,7 @@ function eventoGA(nome, dati) {
         var rm = el('span', 'mr-rimuovi', L.rimuovi); rm.__pid = x.sku; c.appendChild(rm);
         box.appendChild(c);
       });
-    }).catch(function () { box.textContent = ''; box.appendChild(el('div', 'mr-pref-esito', L.carica)); });
+    }).catch(function (e) { segnala('preferiti', e, 'Wishlist-GetWishlist'); box.textContent = ''; box.appendChild(el('div', 'mr-pref-esito', L.carica)); });
   }
   function attacca(radice) {
     if (radice.__marniPreferiti) return;
@@ -1784,7 +1834,7 @@ function eventoGA(nome, dati) {
         var box = t.closest('.mr-riepilogo-preferiti'); if (!box) return;
         ev.preventDefault(); ev.stopPropagation();
         t.textContent = '…';
-        posta('Wishlist-RemoveProduct', t.__pid).then(function (ok) { aggiornaIcona(); disegna(box, ok ? L.tolto : L.carica); });
+        posta('Wishlist-RemoveProduct', t.__pid).then(function (ok) { aggiornaIcona(); disegna(box, ok ? L.tolto : L.erroreTogli); });
       }
     }, true);
   }
@@ -1802,7 +1852,7 @@ function eventoGA(nome, dati) {
 window.__alghoDiagnostica = function () {
   var u = getUtenteLoggato();
   var info = null;
-  try { info = JSON.parse(localStorage.getItem('user_info') || 'null'); } catch (e) {}
+  try { info = JSON.parse(localStorage.getItem('user_info') || 'null'); } catch (e) { /* diagnostica: user_info illeggibile, si mostra come assente */ }
   var out = {
     login_rilevato: isLoginAttivo(),
     user_info_presente: !!info,
@@ -1871,10 +1921,10 @@ window.__alghoDiagnostica = function () {
     try {
       // il flusso sa su che pagina si trova il cliente anche quando la apriamo a parte
       if (window.algho && window.algho.setCurrentUrl) window.algho.setCurrentUrl(href);
-    } catch (e) {}
+    } catch (e) { segnala('algho', e, 'setCurrentUrl'); }
     // nuova scheda: la chat resta aperta con tutta la conversazione (vedi nota in testa)
     var w = null;
-    try { w = window.open(href, '_blank', 'noopener'); } catch (e) {}
+    try { w = window.open(href, '_blank', 'noopener'); } catch (e) { /* window.open bloccato: qui sotto si apre nella stessa scheda */ }
     if (!w) window.location.assign(href); // popup bloccato: meglio la pagina che niente
   }
 
@@ -1889,7 +1939,7 @@ window.__alghoDiagnostica = function () {
     // P249: il modulo dell'ordine della pagina d'aiuto in cui si e' gia': il numero si scrive qui, senza ricaricare
     if (/^#mr-ordine=/.test(dest.hash) && qui) { compilaOrdine(dest.hash); return; }
     if (auto && qui) return;
-    try { if (window.algho && window.algho.setCurrentUrl) window.algho.setCurrentUrl(a.href); } catch (e) {}
+    try { if (window.algho && window.algho.setCurrentUrl) window.algho.setCurrentUrl(a.href); } catch (e) { segnala('algho', e, 'setCurrentUrl'); }
     window.location.assign(a.href);
   }
 
@@ -1925,7 +1975,7 @@ window.__alghoDiagnostica = function () {
       var p = JSON.parse(sessionStorage.getItem(chiave) || 'null');
       if (p && p.h === nuovo.href && ora - p.t < 20000) return;
       sessionStorage.setItem(chiave, JSON.stringify({ h: nuovo.href, t: ora }));
-    } catch (e) {}
+    } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
     setTimeout(function () { if (nuovo.isConnected) segui(nuovo, true); }, ATTESA_AUTO);
   }
 
@@ -1937,7 +1987,7 @@ window.__alghoDiagnostica = function () {
     radice.addEventListener('pointerdown', usata, true);
     radice.addEventListener('keydown', usata, true);
     apriDaSolo(radice);
-    try { new MutationObserver(function () { apriDaSolo(radice); }).observe(radice, { childList: true, subtree: true }); } catch (e) {}
+    try { new MutationObserver(function () { apriDaSolo(radice); }).observe(radice, { childList: true, subtree: true }); } catch (e) { segnala('navigazione', e, 'osservatore'); }
     radice.addEventListener('click', function (ev) {
       var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
       if (!a) return;
@@ -1980,8 +2030,8 @@ window.__alghoDiagnostica = function () {
     var m = String(hash || '').match(/^#mr-guida=(cm|in)(?:&t=([^&]*))?/);
     if (!m) return false;
     var unita = m[1], taglia = '';
-    try { taglia = m[2] ? decodeURIComponent(m[2]) : ''; } catch (e) {}
-    try { if (/^#mr-guida=/.test(window.location.hash)) history.replaceState(history.state, '', window.location.pathname + window.location.search); } catch (e) {}
+    try { taglia = m[2] ? decodeURIComponent(m[2]) : ''; } catch (e) { /* taglia nell'hash con codifica non valida: la guida si apre senza taglia */ }
+    try { if (/^#mr-guida=/.test(window.location.hash)) history.replaceState(history.state, '', window.location.pathname + window.location.search); } catch (e) { /* history.replaceState non permesso: l'hash resta nell'indirizzo, innocuo */ }
     var prove = 0;
     var t = setInterval(function () {
       prove++;
@@ -2024,7 +2074,7 @@ window.__alghoDiagnostica = function () {
     try {
       var m = String(hash || '').match(/^#mr-ordine=([A-Z]{2}\d{8})$/i), e = a.getAttribute('data-mr-email') || '';
       if (m && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) sessionStorage.setItem(CHIAVE_EMAIL_ORDINE, JSON.stringify({ n: m[1].toUpperCase(), e: e, t: Date.now() }));
-    } catch (x) {}
+    } catch (x) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo (il modulo dell'ordine resta senza email: il cliente la scrive) */ }
   }
   function prendiEmailOrdine(numero) {
     try {
@@ -2044,7 +2094,7 @@ window.__alghoDiagnostica = function () {
     if (!m) return false;
     var numero = m[1].toUpperCase();
     var email = prendiEmailOrdine(numero);
-    try { if (/^#mr-ordine=/.test(window.location.hash)) history.replaceState(history.state, '', window.location.pathname + window.location.search); } catch (e) {}
+    try { if (/^#mr-ordine=/.test(window.location.hash)) history.replaceState(history.state, '', window.location.pathname + window.location.search); } catch (e) { /* history.replaceState non permesso: l'hash resta nell'indirizzo, innocuo */ }
     var prove = 0;
     var t = setInterval(function () {
       prove++;
@@ -2056,12 +2106,12 @@ window.__alghoDiagnostica = function () {
       var e = f.querySelector('input[name="orderEmail"]');
       if (e && email && !e.value) scrivi(e, email);
       email = '';
-      try { (e || n).scrollIntoView({ block: 'center' }); } catch (x) {}
+      try { (e || n).scrollIntoView({ block: 'center' }); } catch (x) { /* scrollIntoView non supportato: il modulo resta dove si trova */ }
       // con l'email gia' scritta il cursore va sul bottone del modulo; senza, sull'email
       try {
         if (e && !e.value) e.focus({ preventScroll: true });
         else { var bt = f.querySelector('button[type="submit"], input[type="submit"]'); if (bt) bt.focus({ preventScroll: true }); }
-      } catch (x) {}
+      } catch (x) { /* focus con preventScroll non supportato: niente cursore, il modulo e' compilato lo stesso */ }
     }, 250);
     return true;
   }
@@ -2069,7 +2119,7 @@ window.__alghoDiagnostica = function () {
   window.marniCompilaOrdine = compilaOrdine;
 
   // per i flussi: window.marniVai(url) porta il cliente su una pagina del sito
-  window.marniVai = function (href) { if (stessoSito(href)) vai(href); else { try { window.open(href, '_blank', 'noopener'); } catch (e) {} } };
+  window.marniVai = function (href) { if (stessoSito(href)) vai(href); else { try { window.open(href, '_blank', 'noopener'); } catch (e) { /* window.open bloccato dal browser: il cliente puo' usare il link */ } } };
 })();
 
 // ---------- 9. RICOMINCIA — bottone nell'header del widget ----------
@@ -2121,11 +2171,11 @@ function scordaCookieAlgho() {
       // solo, _algho_user_id, sul dominio di Marni; niente in localStorage,
       // sessionStorage o IndexedDB. Il filtro sul nome prende anche eventuali
       // cookie loro futuri e non tocca quelli del sito (cquid, consenso, misure).
-      try { scordaCookieAlgho(); } catch (e) {}
+      try { scordaCookieAlgho(); } catch (e) { segnala('ricomincia', e, 'cookie Algho'); }
       // 05/11/2026: i pannelli aperti e le aggiunte ricordate erano della conversazione di prima
-      try { MemoriaChat.scorda(); } catch (e) {}
+      try { MemoriaChat.scorda(); } catch (e) { segnala('ricomincia', e, 'memoria chat'); }
       // P245: dopo "Ricomincia" la schermata di avvio torna a valere
-      try { if (window.marniScordaAvvio) window.marniScordaAvvio(); } catch (e) {}
+      try { if (window.marniScordaAvvio) window.marniScordaAvvio(); } catch (e) { segnala('ricomincia', e, 'avvio'); }
       try {
         // P47 (2026-09-21): lo stato della conversazione lato n8n e' legato allo
         // userId di Algho: senza cambiarlo, "Ricomincia" svuotava solo la chat e
@@ -2141,8 +2191,8 @@ function scordaCookieAlgho() {
         else if (window.algho && window.algho.clearChatHistory) window.algho.clearChatHistory();
         // l'identita' del cliente loggato va rimandata sulla nuova conversazione
         _ultimaIdentita = '';
-        setTimeout(function () { try { impostaIdentitaAlgho(); } catch (e) {} }, 500);
-      } catch (e) {}
+        setTimeout(function () { try { impostaIdentitaAlgho(); } catch (e) { segnala('identita', e, 'dopo Ricomincia'); } }, 500);
+      } catch (e) { segnala('ricomincia', e, 'setUserId'); }
     });
     chiusura.insertBefore(b, chiusura.firstChild);
   }
@@ -2209,7 +2259,7 @@ function scordaCookieAlgho() {
 (function ChiusuraPersistente() {
   var CHIAVE = 'marni_chat_chiusa';
   function leggi() { try { return sessionStorage.getItem(CHIAVE) === '1'; } catch (e) { return false; } }
-  function scrivi(v) { try { if (v) sessionStorage.setItem(CHIAVE, '1'); else sessionStorage.removeItem(CHIAVE); } catch (e) {} }
+  function scrivi(v) { try { if (v) sessionStorage.setItem(CHIAVE, '1'); else sessionStorage.removeItem(CHIAVE); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ } }
   window.marniChatChiusaDalCliente = leggi;
 
   function aggancia(radice) {
@@ -2228,7 +2278,7 @@ function scordaCookieAlgho() {
   function applica() {
     if (richiuso || !leggi()) return;
     if (!(window.algho && typeof window.algho.close === 'function')) return;
-    try { window.algho.close(); richiuso = true; } catch (e) {}
+    try { window.algho.close(); richiuso = true; } catch (e) { segnala('algho', e, 'close'); }
   }
 
   var att = 0;
@@ -2422,7 +2472,7 @@ function scordaCookieAlgho() {
       var ev = { source: 'chat' };
       for (var k in dati) { if (Object.prototype.hasOwnProperty.call(dati, k)) ev[k] = dati[k]; }
       eventoGA('marni_chat_' + nome, ev);
-    } catch (e) {}
+    } catch (e) { segnala('kpi', e, 'evento'); }
   }
   function unaVolta(chiave) {
     try {
@@ -2471,7 +2521,7 @@ function scordaCookieAlgho() {
   function chatAperta() {
     try { var c = radice().querySelector('.chat-body'); return !!(c && c.getBoundingClientRect().width); } catch (e) { return false; }
   }
-  function ricordaPagina() { try { sessionStorage.setItem(SESSIONE + 'pagina_apertura', PAGINA); } catch (e) {} }
+  function ricordaPagina() { try { sessionStorage.setItem(SESSIONE + 'pagina_apertura', PAGINA); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ } }
   function giaAperta() { try { return !!sessionStorage.getItem(SESSIONE + 'open'); } catch (e) { return false; } }
   document.addEventListener('click', function (e) {
     try {
@@ -2481,14 +2531,14 @@ function scordaCookieAlgho() {
         var el = path[i];
         if (el && el.classList && el.classList.contains('chat-widget')) {
           var prima = '';
-          try { prima = sessionStorage.getItem(SESSIONE + 'pagina_apertura') || ''; } catch (x) {}
+          try { prima = sessionStorage.getItem(SESSIONE + 'pagina_apertura') || ''; } catch (x) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
           var d = BASE(); d.cambio_pagina = !!prima && prima !== PAGINA;
           push('reopen', d);
           ricordaPagina();
           return;
         }
       }
-    } catch (err) {}
+    } catch (err) { segnala('kpi', err, 'apertura'); }
   }, true);
   var impressione = false;
   function segnaImpressione(stato) {
@@ -2505,7 +2555,7 @@ function scordaCookieAlgho() {
       var b = r && r.querySelector('button.chat-widget');
       if (chatAperta()) segnaImpressione('chat_aperta');
       else if (b && (b.offsetWidth || b.offsetHeight)) segnaImpressione('icona');
-    } catch (e) {}
+    } catch (e) { segnala('kpi', e, 'impressione'); }
     if (impressione || giriIcona > 120) clearInterval(cercaIcona);
   }, 500);
 
@@ -2523,7 +2573,7 @@ function scordaCookieAlgho() {
         var d = BASE(); d.automatico = !!window.__alghoInvioAutomatico;
         if (unaVolta('primo_messaggio')) push('start', d);
         push('user_message', d);
-      } catch (e) {}
+      } catch (e) { segnala('kpi', e, 'messaggio'); }
     });
   }
 
@@ -2560,7 +2610,7 @@ function scordaCookieAlgho() {
           return;
         }
       }
-    } catch (err) {}
+    } catch (err) { segnala('kpi', err, 'clic'); }
   }, true);
 
   // ---------- risposte dell'agente: argomento, handover, errori ----------
@@ -2580,7 +2630,7 @@ function scordaCookieAlgho() {
         // quando lo propone l'agente, non solo quando il cliente clicca la chip
         if (d.intento === 'operatore') push('handover_request', BASE());
       }
-    } catch (e) {}
+    } catch (e) { segnala('kpi', e, 'risposta'); }
   }
   function osserva(rad) {
     if (rad.__mrKpiOsserva) return;
@@ -2695,7 +2745,7 @@ function scordaCookieAlgho() {
         zona.removeEventListener('touchmove', stop);
         zona.removeEventListener('pointerdown', stop);
         zona.removeEventListener('keydown', stop, true);
-      } catch (e) {}
+      } catch (e) { segnala('scorrimento', e, 'pulizia'); }
     }
     (function giro() {
       if (mollato) { pulisci(); return; }
@@ -2706,7 +2756,7 @@ function scordaCookieAlgho() {
         var altra = inizioRisposta(radice) !== blocco;
         // setTimeout e non requestAnimationFrame: va anche con la scheda in secondo piano
         if (!scaduto && !altra && blocco.isConnected) { setTimeout(giro, 100); return; }
-      } catch (e) {}
+      } catch (e) { segnala('scorrimento', e, 'giro'); }
       blocco.__mrSegue = false;
       pulisci();
     })();
@@ -2736,7 +2786,7 @@ function scordaCookieAlgho() {
     // ripresa sarebbe uno scatto senza motivo
     try {
       Array.prototype.forEach.call(bolle(radice), function (w) { w.__mrInizioVisto = true; w.__mrMollato = true; });
-    } catch (e) {}
+    } catch (e) { segnala('scorrimento', e, 'bolle'); }
     var mo = new MutationObserver(function () { scansiona(radice); });
     mo.observe(zona || radice, { childList: true, subtree: true, characterData: true });
   }
@@ -2777,7 +2827,7 @@ function scordaCookieAlgho() {
   var stato = null;           // il riassunto che ci mandano i flussi
   var vero = null;            // setContext originale del player
 
-  try { var g = sessionStorage.getItem(CHIAVE); if (g) stato = JSON.parse(g); } catch (e) {}
+  try { var g = sessionStorage.getItem(CHIAVE); if (g) stato = JSON.parse(g); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo (o riassunto salvato non valido: si riparte senza) */ }
 
   function idProdottoDaUrl(u) {
     var m = String(u || '').match(/-([A-Z0-9]{10,})\.html/i);
@@ -2794,7 +2844,7 @@ function scordaCookieAlgho() {
   }
 
   function invia() {
-    try { if (vero) vero.call(window.algho, componi()); } catch (e) {}
+    try { if (vero) vero.call(window.algho, componi()); } catch (e) { segnala('stato-conversazione', e, 'setContext'); }
   }
 
   function avvolgi() {
@@ -2829,9 +2879,9 @@ function scordaCookieAlgho() {
       var d = JSON.parse(new TextDecoder('utf-8').decode(arr));
       if (!d || typeof d !== 'object') return;
       stato = d;
-      try { sessionStorage.setItem(CHIAVE, JSON.stringify(d)); } catch (e) {}
+      try { sessionStorage.setItem(CHIAVE, JSON.stringify(d)); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ }
       invia();   // dal prossimo messaggio il filo viaggia con noi
-    } catch (e) {}
+    } catch (e) { segnala('stato-conversazione', e); }
   }
 
   function osserva(radice) {
@@ -2861,7 +2911,7 @@ function scordaCookieAlgho() {
   function manda(voto, radice) {
     try {
       eventoGA('nps_score', { value: voto, nps_score: voto, bot: 'marni', pagina: location.pathname });
-    } catch (e) {}
+    } catch (e) { segnala('analytics', e, 'nps_score'); }
   }
 
   function aggancia(radice) {
@@ -2886,7 +2936,7 @@ function scordaCookieAlgho() {
           p.textContent = grazie;
           box.appendChild(p);
         }
-      } catch (err) {}
+      } catch (err) { segnala('nps', err); }
     }, true);
   }
 
@@ -2926,10 +2976,10 @@ function scordaCookieAlgho() {
                      radice.querySelector('ul.bot-language li button');
           if (apri) apri.click();
           else pan.style.display = 'none';
-        } catch (err) {}
+        } catch (err) { segnala('pannello-lingua', err, 'chiusura'); }
       });
       titolo.appendChild(b);
-    } catch (e) {}
+    } catch (e) { segnala('pannello-lingua', e, 'bottone'); }
   }
 
   var t = setInterval(function () {
@@ -2955,8 +3005,8 @@ function scordaCookieAlgho() {
   // caricamento. "Ricomincia" cancella il ricordo (sezione Ricomincia).
   var AVVIO = 'marni_avvio_fatto';
   function avvioFatto() { try { return sessionStorage.getItem(AVVIO) === '1'; } catch (e) { return false; } }
-  function ricordaAvvio() { try { sessionStorage.setItem(AVVIO, '1'); } catch (e) {} }
-  window.marniScordaAvvio = function () { try { sessionStorage.removeItem(AVVIO); } catch (e) {} };
+  function ricordaAvvio() { try { sessionStorage.setItem(AVVIO, '1'); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ } }
+  window.marniScordaAvvio = function () { try { sessionStorage.removeItem(AVVIO); } catch (e) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo */ } };
   var saltato = false, agganciato = false;
 
   function saltaAvvio(pan) {
@@ -2968,7 +3018,7 @@ function scordaCookieAlgho() {
     pan.style.setProperty('visibility', 'hidden', 'important');
     if (saltato) return;
     saltato = true;
-    try { b.click(); } catch (e) {}
+    try { b.click(); } catch (e) { segnala('avvio', e, 'clic'); }
     // se il player non chiude l'avvio, la schermata si rivede: mai un pannello vuoto
     setTimeout(function () { mostra(pan); }, 2500);
   }
@@ -3010,7 +3060,7 @@ function scordaCookieAlgho() {
         // riga con la spunta e il fondo grigio del mockup la segniamo noi.
         if (lingue) segnaLinguaInUso(pan);
       });
-    } catch (e) {}
+    } catch (e) { segnala('pannello', e, 'avvio o lingue'); }
   }
 
   // nome inglese della lingua, com'e' scritto nell'attributo "content" del
@@ -3029,7 +3079,7 @@ function scordaCookieAlgho() {
         var c = b && (b.getAttribute('content') || '');
         li.classList.toggle('mr-lingua-attiva', c === nome);
       });
-    } catch (e) {}
+    } catch (e) { segnala('pannello', e, 'lingua in uso'); }
   }
 
   function misuraRicomincia(radice) {
@@ -3040,7 +3090,7 @@ function scordaCookieAlgho() {
       var largo = b ? Math.ceil(b.getBoundingClientRect().width) : 0;
       // 16px di respiro fra mappamondo e "Ricomincia"
       titolo.style.setProperty('--mr-ricomincia-w', largo ? (largo + 16) + 'px' : '0px');
-    } catch (e) {}
+    } catch (e) { segnala('pannello', e, 'Ricomincia'); }
   }
 
   var t = setInterval(function () {
@@ -3084,7 +3134,7 @@ function scordaCookieAlgho() {
         var t = (el.textContent || '').replace(/\s+/g, ' ').trim();
         if (t === ITA) { el.textContent = nuovo; el.setAttribute('data-mr-benvenuto', '1'); }
       });
-    } catch (e) {}
+    } catch (e) { segnala('benvenuto', e); }
   }
 
   var t = setInterval(function () {

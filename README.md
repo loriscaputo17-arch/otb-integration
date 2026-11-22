@@ -71,3 +71,15 @@ Prova dopo un cambio: in DevTools > Network, filtro "algho-viewer", ci devono
 essere `algho-viewer.min.js` (il caricatore) e `js/<versione>/algho-viewer.min.js`
 (una volta sola), poi apertura del widget, una ricerca con le schede, il "+" al
 carrello, lo store locator e la chat in inglese.
+
+## Errori dello script (MCR-4860, P262)
+
+Nessun errore finisce piu' in silenzio. Ogni fallimento (chiamate a `window.algho`, controller del carrello e dei preferiti, identita', eventi GA4, pannelli del widget) passa da `segnala(modulo, errore, dettaglio)`:
+
+- in console come `[Marni chat][carrello] HTTP 500 (Cart-AddProduct)`, una volta sola per ogni errore uguale;
+- allo strumento di monitoring del sito, se c'e' (Sentry, Datadog RUM, New Relic o Dynatrace), con `fonte: marni-chat` e il modulo;
+- l'elenco completo, con quante volte e' successo, da console: `window.__marniErrori()`.
+
+Nei messaggi ci sono solo il testo dell'errore, il nome del controller e il codice HTTP: mai email, customerId, numeri d'ordine o testi del cliente.
+
+I `catch` rimasti senza `segnala` hanno un commento che spiega perche' (di solito lo storage del browser non disponibile in navigazione privata). Se "aggiungi al carrello" o i preferiti falliscono, la chat lo dice sotto il bottone e il cliente resta sulla pagina.
