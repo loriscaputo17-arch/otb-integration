@@ -1921,6 +1921,12 @@ window.__alghoDiagnostica = function () {
 // fatta e doveva ricominciare. Con la nuova scheda la conversazione resta aperta dov'e'.
 // Finche' Algho non ripristina lo storico in modalita' widget questa e' la soluzione:
 // va rivista quando lo storico sopravvive al cambio pagina.
+// P265 (23/11/2026, MCR-4843): rivista. Lo storico ora torna dopo il cambio pagina
+// (P245, P246: i link delle manipulation vanno gia' nella stessa scheda), quindi
+// TUTTI i link verso pagine del sito (schede prodotto delle card, bottoni dei
+// flussi, preferiti) si aprono nella stessa scheda. Restano in una nuova scheda
+// solo i link esterni (Maps, documenti, altri siti) e i clic con Cmd/Ctrl/Shift o
+// col tasto centrale, che sono il cliente a chiederla.
 (function NavigazioneGuidata() {
   var HOST_SITO = /(^|\.)marni\.com$/i;
   var ESTERNI = /google\.[a-z.]+\/maps|maps\.apple|\.pdf(\?|$)/i;
@@ -1937,10 +1943,8 @@ window.__alghoDiagnostica = function () {
       // il flusso sa su che pagina si trova il cliente anche quando la apriamo a parte
       if (window.algho && window.algho.setCurrentUrl) window.algho.setCurrentUrl(href);
     } catch (e) { segnala('algho', e, 'setCurrentUrl'); }
-    // nuova scheda: la chat resta aperta con tutta la conversazione (vedi nota in testa)
-    var w = null;
-    try { w = window.open(href, '_blank', 'noopener'); } catch (e) { /* window.open bloccato: qui sotto si apre nella stessa scheda */ }
-    if (!w) window.location.assign(href); // popup bloccato: meglio la pagina che niente
+    // P265 (MCR-4843): nella stessa scheda, come i link delle manipulation (vedi nota in testa)
+    window.location.assign(href);
   }
 
   // il link di una manipulation (data-mr-vai), nella stessa scheda. auto: aperto da solo (P252), e sulla pagina
@@ -2004,8 +2008,15 @@ window.__alghoDiagnostica = function () {
     apriDaSolo(radice);
     try { new MutationObserver(function () { apriDaSolo(radice); }).observe(radice, { childList: true, subtree: true }); } catch (e) { segnala('navigazione', e, 'osservatore'); }
     radice.addEventListener('click', function (ev) {
+      // P265: il "+" sulla foto della card, "Aggiungi", il cuore... stanno dentro il link della card e li gestisce il loro
+      // modulo: il clic non e' una navigazione
+      if (ev.defaultPrevented) return;
+      if (ev.target && ev.target.closest && ev.target.closest('.mr-piu, .mr-aggiungi, .mr-preferiti, .mr-rimuovi, .mr-svuota, .mr-invia, .mr-taglia')) return;
       var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
       if (!a) return;
+      // la Privacy Policy della schermata d'avvio e la guida alle taglie del pannello: si leggono e si torna alla chat,
+      // restano in una nuova scheda
+      if (a.closest('.chat-player-privacy, .chat-player-start, .mr-sheet-guida') || a.classList.contains('mr-sheet-guida')) return;
       var href = a.getAttribute('href') || '';
       if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
       // P246 (04/11/2026): i link delle manipulation (data-mr-vai, messi dai flussi v8c: pagina della
@@ -2017,9 +2028,8 @@ window.__alghoDiagnostica = function () {
         segui(a, false);
         return;
       }
-      // il link chiede lui la nuova scheda (card prodotto, bottoni dei flussi): lo lasciamo
-      // fare al browser, cosi' la conversazione non si perde
-      if ((a.getAttribute('target') || '').toLowerCase() === '_blank') return;
+      // P265 (MCR-4843): anche i link con target="_blank" (card prodotto, bottoni dei flussi): se portano a una pagina
+      // del sito si va nella stessa scheda. I link esterni restano al browser (nuova scheda)
       if (!stessoSito(a.href)) return;
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return; // il cliente vuole una nuova scheda
       ev.preventDefault();
