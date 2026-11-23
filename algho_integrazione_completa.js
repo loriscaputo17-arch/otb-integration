@@ -544,25 +544,25 @@ tag.setAttribute("limit-suggestion", "6");
   var urlPrivacy = '/' + locale + '/help?content=privacy-policy';
   var TESTI = {
     it: { inizio: 'Ciao, sono l\u2019assistente AI di Marni\nPosso aiutarti con ordini, resi, prodotti e consigli di stile.',
-          privacy: 'Continuando accetti la <a href="' + urlPrivacy + '" target="_blank">Privacy Policy</a> di Marni.',
+          privacy: 'Continuando accetti la <a href="' + urlPrivacy + '" target="_self">Privacy Policy</a> di Marni.',
           scrivi: 'Come posso aiutarti oggi?' },
     en: { inizio: 'Hi, I\u2019m Marni\u2019s AI assistant\nI can help you with orders, returns, products and styling advice.',
-          privacy: 'By continuing you accept Marni\'s <a href="' + urlPrivacy + '" target="_blank">Privacy Policy</a>.',
+          privacy: 'By continuing you accept Marni\'s <a href="' + urlPrivacy + '" target="_self">Privacy Policy</a>.',
           scrivi: 'How can I help you today?' },
     fr: { inizio: 'Bonjour, je suis l\u2019assistant IA de Marni\nJe peux vous aider avec vos commandes, retours, produits et conseils de style.',
-          privacy: 'En continuant, vous acceptez la <a href="' + urlPrivacy + '" target="_blank">Politique de confidentialit\u00e9</a> de Marni.',
+          privacy: 'En continuant, vous acceptez la <a href="' + urlPrivacy + '" target="_self">Politique de confidentialit\u00e9</a> de Marni.',
           scrivi: 'Comment puis-je vous aider aujourd\u2019hui\u00a0?' },
     de: { inizio: 'Hallo, ich bin der KI-Assistent von Marni\nIch kann Ihnen bei Bestellungen, Retouren, Produkten und Stilberatung helfen.',
-          privacy: 'Mit dem Fortfahren akzeptieren Sie die <a href="' + urlPrivacy + '" target="_blank">Datenschutzerkl\u00e4rung</a> von Marni.',
+          privacy: 'Mit dem Fortfahren akzeptieren Sie die <a href="' + urlPrivacy + '" target="_self">Datenschutzerkl\u00e4rung</a> von Marni.',
           scrivi: 'Wie kann ich Ihnen heute helfen?' },
     es: { inizio: 'Hola, soy el asistente IA de Marni\nPuedo ayudarte con pedidos, devoluciones, productos y consejos de estilo.',
-          privacy: 'Al continuar aceptas la <a href="' + urlPrivacy + '" target="_blank">Pol\u00edtica de privacidad</a> de Marni.',
+          privacy: 'Al continuar aceptas la <a href="' + urlPrivacy + '" target="_self">Pol\u00edtica de privacidad</a> de Marni.',
           scrivi: '\u00bfC\u00f3mo puedo ayudarte hoy?' },
     ja: { inizio: '\u3053\u3093\u306b\u3061\u306f\u3001Marni \u306e AI \u30a2\u30b7\u30b9\u30bf\u30f3\u30c8\u3067\u3059\n\u3054\u6ce8\u6587\u3001\u8fd4\u54c1\u3001\u5546\u54c1\u3001\u30b9\u30bf\u30a4\u30ea\u30f3\u30b0\u306e\u3054\u76f8\u8ac7\u3092\u627f\u308a\u307e\u3059\u3002',
-          privacy: '\u7d9a\u884c\u3059\u308b\u3068\u3001Marni \u306e<a href="' + urlPrivacy + '" target="_blank">\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc</a>\u306b\u540c\u610f\u3057\u305f\u3082\u306e\u3068\u307f\u306a\u3055\u308c\u307e\u3059\u3002',
+          privacy: '\u7d9a\u884c\u3059\u308b\u3068\u3001Marni \u306e<a href="' + urlPrivacy + '" target="_self">\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc</a>\u306b\u540c\u610f\u3057\u305f\u3082\u306e\u3068\u307f\u306a\u3055\u308c\u307e\u3059\u3002',
           scrivi: '\u672c\u65e5\u306f\u3069\u306e\u3088\u3046\u306a\u3054\u7528\u4ef6\u3067\u3057\u3087\u3046\u304b\uff1f' },
     ko: { inizio: '\uc548\ub155\ud558\uc138\uc694, Marni AI \uc5b4\uc2dc\uc2a4\ud134\ud2b8\uc785\ub2c8\ub2e4\n\uc8fc\ubb38, \ubc18\ud488, \uc81c\ud488, \uc2a4\ud0c0\uc77c \uc0c1\ub2f4\uc744 \ub3c4\uc640\ub4dc\ub9bd\ub2c8\ub2e4.',
-          privacy: '\uacc4\uc18d\ud558\uba74 Marni\uc758 <a href="' + urlPrivacy + '" target="_blank">\uac1c\uc778\uc815\ubcf4 \ucc98\ub9ac\ubc29\uce68</a>\uc5d0 \ub3d9\uc758\ud558\ub294 \uac83\uc73c\ub85c \uac04\uc8fc\ub429\ub2c8\ub2e4.',
+          privacy: '\uacc4\uc18d\ud558\uba74 Marni\uc758 <a href="' + urlPrivacy + '" target="_self">\uac1c\uc778\uc815\ubcf4 \ucc98\ub9ac\ubc29\uce68</a>\uc5d0 \ub3d9\uc758\ud558\ub294 \uac83\uc73c\ub85c \uac04\uc8fc\ub429\ub2c8\ub2e4.',
           scrivi: '\uc624\ub298 \ubb34\uc5c7\uc744 \ub3c4\uc640\ub4dc\ub9b4\uae4c\uc694?' }
   };
   var t = TESTI[lingua] || TESTI.en;
@@ -2014,8 +2014,8 @@ window.__alghoDiagnostica = function () {
       if (ev.target && ev.target.closest && ev.target.closest('.mr-piu, .mr-aggiungi, .mr-preferiti, .mr-rimuovi, .mr-svuota, .mr-invia, .mr-taglia')) return;
       var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
       if (!a) return;
-      // la Privacy Policy della schermata d'avvio e la guida alle taglie del pannello: si leggono e si torna alla chat,
-      // restano in una nuova scheda
+      // la Privacy Policy della schermata d'avvio (target="_self", nella stessa scheda: MCR-4847, P266) e la guida alle
+      // taglie del pannello (nuova scheda): le gestisce il browser come dice il loro target
       if (a.closest('.chat-player-privacy, .chat-player-start, .mr-sheet-guida') || a.classList.contains('mr-sheet-guida')) return;
       var href = a.getAttribute('href') || '';
       if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
