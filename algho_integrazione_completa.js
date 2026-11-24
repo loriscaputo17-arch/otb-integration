@@ -3160,5 +3160,77 @@ function scordaCookieAlgho() {
   Widget.aOgniCambio(dividi);
 })();
 
+// ============================================================
+// 22. OPZIONI DEL COMPOSER: LA BOLLA DEL CLIENTE NELLA LINGUA DELLA PAGINA (MCR-4834, P268)
+// Ogni opzione del composer (Si'/No dei consensi, proposte del benvenuto, "Donna/Uomo" dei flussi) arriva con due
+// testi: optionText, tradotto da Algho e mostrato sul bottone ("Yes", "はい"), e optionValue, il valore italiano
+// che il bot riceve ("Sì", "Come posso effettuare un reso?"). Al clic il player mette nella bolla del cliente
+// optionValue: su /en-us/ e /ja-jp/ il cliente toccava "Yes" e leggeva "Sì" (misurato sulle conversazioni del 24/11,
+// history di Algho: optionsTranslated). Il valore inviato al bot resta quello italiano, che e' giusto: qui cambia
+// solo il testo che il cliente vede. La coppia valore -> testo si impara al clic e si tiene per la sessione, cosi'
+// la cronologia che il player ridisegna dopo un cambio pagina resta tradotta.
+// ============================================================
+(function opzioniTradotte() {
+  var lingua = linguaPagina();
+  if (lingua === 'it') return;                 // in italiano valore e testo coincidono
+  var CHIAVE = 'mr_opzioni_' + lingua;
+  var ATTESA = 4000;                           // la bolla compare subito dopo il clic
+  var mappa = {};
+  try { mappa = JSON.parse(sessionStorage.getItem(CHIAVE) || '{}') || {}; } catch (e) { mappa = {}; /* storage non disponibile: si traduce solo dopo il clic */ }
+  function salva() {
+    try { sessionStorage.setItem(CHIAVE, JSON.stringify(mappa)); } catch (e) { /* storage non disponibile: la mappa resta in memoria */ }
+  }
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  var ultimo = null;                           // { testo, quando }: l'ultima opzione toccata
+
+  // i bottoni da non contare: il campo di scrittura e il suo invio (il testo scritto dal cliente non si tocca),
+  // la testata, il microfono, e i nostri elementi mr-, che mandano gia' il messaggio che vogliono
+  var ESCLUSI = /\bmr-|input|textarea|footer|send|keyboard|header|toolbar|mic|menu|close/i;
+  Widget.quando(function (radice) {
+    radice.addEventListener('click', function (ev) {
+      try {
+        var path = ev.composedPath ? ev.composedPath() : [];
+        var scelto = null;
+        for (var i = 0; i < path.length && path[i] !== radice; i++) {
+          var el = path[i];
+          if (!el || !el.getAttribute) continue;
+          var tag = String(el.tagName || '').toUpperCase();
+          var cls = typeof el.className === 'string' ? el.className : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'FORM' || ESCLUSI.test(cls)) return;
+          if (!scelto && (tag === 'BUTTON' || el.getAttribute('role') === 'button' || /option|suggestion|chip/i.test(cls))) scelto = el;
+        }
+        var t = scelto ? norm(scelto.textContent) : '';
+        if (t && t.length <= 200) ultimo = { testo: t, quando: Date.now() };
+      } catch (e) { segnala('opzioni', e, 'clic'); }
+    }, true);
+  });
+
+  function traduci(radice) {
+    try {
+      var mie = radice.querySelectorAll('.myself-message');
+      for (var k = 0; k < mie.length; k++) {
+        var m = mie[k];
+        var box = m.querySelector('.message-text') || m;
+        var t = norm(box.textContent);
+        if (!t || m.__mrOpzione === t) continue;
+        // la bolla appena comparsa dopo il clic su un'opzione, con un testo diverso dal bottone: e' il valore
+        // (solo l'ultima bolla: se il player ridisegna la cronologia, le vecchie non prendono il clic di adesso)
+        if (!m.__mrOpzione && k === mie.length - 1 && ultimo && Date.now() - ultimo.quando < ATTESA) {
+          if (t !== ultimo.testo) { mappa[t] = ultimo.testo; salva(); }
+          ultimo = null;
+        }
+        var nuovo = mappa[t];
+        // solo testo semplice (o un solo paragrafo): una bolla con altri elementi non si riscrive
+        if (nuovo && box.children.length <= 1) {
+          var dove = box.children.length === 1 && box.children[0].children.length === 0 ? box.children[0] : (box.children.length ? null : box);
+          if (dove) { dove.textContent = nuovo; t = nuovo; }
+        }
+        m.__mrOpzione = t;
+      }
+    } catch (e) { segnala('opzioni', e, 'bolla'); }
+  }
+  Widget.aOgniCambio(traduci);
+})();
+
 
 })();
