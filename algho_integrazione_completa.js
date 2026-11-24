@@ -516,26 +516,11 @@ tag.setAttribute("theme-style", "light");
 // l'ambiente senza che lo decidiamo noi. Verificato: il file c'e' su
 // entrambi, 200 text/css, ed e' il nostro foglio rifinito da loro (41
 // blocchi in piu' sul campo di scrittura, pulsante invia, header, lingue,
-// scrollbar). Si prova questo; il precedente resta qui sotto e torna
-// cambiando una parola, se vedessimo problemi.
-var CSS_TEMA = {
-  // nuovo, in prova: lo serve Algho insieme al player, per ambiente
-  algho: "{base-url}/theme/marni.css",
-  // precedente, in uso fino a oggi: GitHub Pages, con cache busting a
-  // cinque minuti (il player tiene il foglio in cache per URL)
-  github: "https://loriscaputo17-arch.github.io/otb-integration/otb-agent-marni.css?v=" + Math.floor(Date.now()/300000)
-};
-// Per tornare come prima: "github". Durante le prove si puo' anche forzare
-// dalla barra degli indirizzi, senza ripubblicare nulla:
-//   ...?mr-css=github   oppure   ...?mr-css=algho
-var CSS_SORGENTE = "algho";
-(function () {
-  try {
-    var q = (location.search.match(/[?&]mr-css=([a-z]+)/i) || [])[1];
-    if (q && CSS_TEMA[q.toLowerCase()]) CSS_SORGENTE = q.toLowerCase();
-  } catch (e) { /* parametro di prova mr-css nella URL non leggibile: resta il tema di default */ }
-})();
-tag.setAttribute("theme-css", CSS_TEMA[CSS_SORGENTE] || CSS_TEMA.github);
+// scrollbar).
+// P270 (MCR-4848, 24/11/2026): il tema e' solo quello che serve Algho insieme al player, per ambiente. Tolti il
+// paracadute su GitHub Pages (otb-agent-marni.css dell'account personale) e il parametro ?mr-css=github che lo
+// caricava: chiunque poteva aggiungerlo all'indirizzo, e lo script non deve dipendere da un account fuori da OTB.
+tag.setAttribute("theme-css", "{base-url}/theme/marni.css");
 tag.setAttribute("widget-border-color", "#000000");
 tag.setAttribute("z-index", "9999");
 // P238 (2026-10-20): widget spostabile dal cliente (prop del player Algho).
