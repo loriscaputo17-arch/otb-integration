@@ -497,6 +497,9 @@ tag.setAttribute("widget", "true");
 tag.setAttribute("audio", "false");
 tag.setAttribute("voice", "false");
 tag.setAttribute("open", "false");
+// P269 (24/11/2026): i tooltip del player spenti, al loro posto quelli del browser (indicazione di Algho: attributo
+// native-tooltip). Finche' Algho non pubblica il player che lo legge, l'attributo non ha effetto
+tag.setAttribute("native-tooltip", "true");
 // P231 (2026-10-08, AS-27324): il campo di scrittura in modalita' textarea.
 // Francesco: il frontend prevede input-type=1 per usare una <textarea> al posto
 // dell'<input>, ed e' quella che si puo' personalizzare come chiede il Figma -
