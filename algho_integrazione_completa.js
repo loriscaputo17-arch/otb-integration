@@ -195,30 +195,43 @@ function impostaIdentitaAlgho() {
 // Chiede la geolocalizzazione al browser; se concessa imposta GPS:lat,lon nel
 // context e invia un messaggio che attiva lo store locator; se negata ripiega
 // sulla richiesta della citta'.
+// P267 (MCR, 24/11/2026): i messaggi della chip erano fissi in italiano. Su /en-gb/ il cliente vedeva comparire
+// "Cerca una boutique Marni" come sua domanda (conversazione 4177334): ora sono nella lingua della pagina.
+// Se la posizione non arriva (permesso negato, timeout) non si rimanda piu' la domanda: il flusso rispondeva
+// di nuovo con la stessa chip e il cliente girava in tondo. Si dice in chat cosa fare.
+var TESTI_POSIZIONE = {
+  it: { vicina: 'Cerca la boutique Marni più vicina a me', negata: 'Non riesco a rilevare la tua posizione: controlla che il browser possa usarla, oppure scrivimi il nome di una città.' },
+  en: { vicina: 'Find the Marni boutique nearest to me', negata: 'I can’t detect your location: check that your browser is allowed to share it, or tell me the name of a city.' },
+  fr: { vicina: 'Trouve la boutique Marni la plus proche de moi', negata: 'Je ne parviens pas à détecter votre position : vérifiez que votre navigateur peut la partager, ou indiquez-moi le nom d’une ville.' },
+  de: { vicina: 'Finde die Marni-Boutique in meiner Nähe', negata: 'Ich kann Ihren Standort nicht ermitteln: Prüfen Sie, ob Ihr Browser ihn teilen darf, oder nennen Sie mir eine Stadt.' },
+  es: { vicina: 'Busca la boutique Marni más cercana a mí', negata: 'No consigo detectar tu ubicación: comprueba que tu navegador pueda compartirla o dime el nombre de una ciudad.' },
+  ja: { vicina: '近くのMarniブティックを探してください', negata: '現在地を取得できませんでした。ブラウザで位置情報の利用が許可されているかご確認いただくか、都市名を教えてください。' },
+  ko: { vicina: '가까운 Marni 부티크를 찾아 주세요', negata: '현재 위치를 확인할 수 없습니다. 브라우저에서 위치 공유가 허용되어 있는지 확인하시거나 도시 이름을 알려 주세요.' }
+};
 window.askGeoAndFindStore = function () {
-  // se abbiamo gia' il consenso, la posizione e' gia' nel widget: chiediamo e basta
-  if (window.chiediPosizione) {
-    window.chiediPosizione(function (ok) {
-      try {
-        var f = window.algho && window.algho.sendUserMessage;
-        if (f) f(ok ? 'Cerca la boutique più vicina a me' : 'Cerca una boutique Marni');
-      } catch (e) { segnala('algho', e, 'sendUserMessage'); }
-    });
-    return;
-  }
+  var T = TESTI_POSIZIONE[linguaPagina()] || TESTI_POSIZIONE.en;
   function send(msg) {
     try { if (window.algho && window.algho.sendUserMessage) { window.algho.sendUserMessage(msg); } } catch (e) { segnala('algho', e, 'sendUserMessage'); }
   }
   function setCtx(v) {
     try { if (window.algho && window.algho.setContext) { window.algho.setContext(v); } } catch (e) { segnala('algho', e, 'setContext'); }
   }
-  // avviso al cliente dentro la chat: mai un alert() del browser
-  function avvisa(testo) {
-    try { if (window.algho && window.algho.sendBotMessage) { window.algho.sendBotMessage(testo); } } catch (e) { segnala('algho', e, 'sendBotMessage'); }
+  // avviso al cliente dentro la chat: mai un alert() del browser. Senza sendBotMessage si chiede la boutique
+  // come prima: il flusso propone le citta'
+  function avvisa() {
+    try {
+      if (window.algho && window.algho.sendBotMessage) { window.algho.sendBotMessage('<p>' + T.negata + '</p>'); return; }
+    } catch (e) { segnala('algho', e, 'sendBotMessage'); }
+    send(T.vicina);
+  }
+  // se abbiamo gia' il consenso, la posizione e' gia' nel widget: chiediamo e basta
+  if (window.chiediPosizione) {
+    window.chiediPosizione(function (ok) { if (ok) send(T.vicina); else avvisa(); });
+    return;
   }
   // se la geolocalizzazione non e' supportata, avviso senza generare loop di messaggi
   if (!navigator.geolocation) {
-    avvisa('La geolocalizzazione non e\' disponibile. Scrivimi il nome della tua citta\'.');
+    avvisa();
     return;
   }
   navigator.geolocation.getCurrentPosition(
@@ -227,11 +240,11 @@ window.askGeoAndFindStore = function () {
       var lat = pos.coords.latitude.toFixed(6);
       var lon = pos.coords.longitude.toFixed(6);
       setCtx('GPS:' + lat + ',' + lon);
-      send('Cerca la boutique più vicina a me');
+      send(T.vicina);
     },
-    function (err) {
+    function () {
       // ERRORE/NEGATO: avviso in chat, NON rilancio la richiesta citta' (evito loop)
-      avvisa('Non riesco a rilevare la tua posizione. Scrivimi il nome della tua citta\' (es. Milano).');
+      avvisa();
     },
     { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
   );
