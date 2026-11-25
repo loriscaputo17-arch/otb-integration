@@ -544,7 +544,7 @@ tag.setAttribute("limit-suggestion", "6");
   var locale = m ? m[1].toLowerCase() : (lingua === 'it' ? 'it-it' : 'en-gb');
   var urlPrivacy = '/' + locale + '/help?content=privacy-policy';
   var TESTI = {
-    it: { inizio: 'Ciao, sono l\u2019assistente AI di Marni\nPosso aiutarti con ordini, resi, prodotti e consigli di stile.',
+    it: { inizio: 'Ciao, sono l\u2019Assistente AI di Marni\nPosso aiutarti con ordini, resi, prodotti e consigli di stile.',
           privacy: 'Continuando accetti la <a href="' + urlPrivacy + '" target="_self">Privacy Policy</a> di Marni.',
           scrivi: 'Come posso aiutarti oggi?' },
     en: { inizio: 'Hi, I\u2019m Marni\u2019s AI assistant\nI can help you with orders, returns, products and styling advice.',
@@ -3115,7 +3115,7 @@ function scordaCookieAlgho() {
 // 21. TITOLO DELLA SCHERMATA D'AVVIO SU PIU' RIGHE (MCR-4846, P264)
 // Il player mette tutto start-message in un solo paragrafo; il foglio del tema
 // ingrandisce la prima riga (::first-line) in un box di 300px. Con il nome nuovo
-// ("Ciao, sono l'assistente AI di Marni", in giapponese 460px a 24px) la frase
+// ("Ciao, sono l'Assistente AI di Marni", in giapponese 460px a 24px) la frase
 // andava a capo e il pezzo sotto restava piccolo. Qui la frase prima dell'a-capo
 // va in un elemento suo, grande anche su due righe, e il resto resta sotto. Il
 // player rimette il testo quando ridisegna la schermata: si rifa' a ogni
