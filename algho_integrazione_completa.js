@@ -489,6 +489,21 @@ var AMBIENTE = (function () {
         player: ALGHO_PLAYER };
 })();
 
+// P273 (27/11/2026): su staging UK e USA hanno un bot proprio (contenuti di Composer per mercato: spedizioni,
+// tempi, contatti). Si sceglie dal paese nell'indirizzo (/en-gb/, /en-us/); tutti gli altri restano sul bot
+// ITA. L'autostart 1430874 e' una domanda del bot ITA: sui bot nuovi non esiste (Algho risponde 400), quindi
+// li' niente question-id finche' non ci danno il loro.
+(function () {
+  if (AMBIENTE.nome !== 'staging') return;
+  var BOT_PAESE = {
+    gb: '917c7ad50e55d91a816d8345084fc927',
+    us: '9621f873e554947913a54a0c3791e1a2'
+  };
+  var m = String(location.pathname || '').match(/^\/[a-z]{2}-([a-z]{2})(\/|$)/i);
+  var paese = m ? m[1].toLowerCase() : '';
+  if (BOT_PAESE[paese]) { AMBIENTE.bot = BOT_PAESE[paese]; AMBIENTE.autostart = null; }
+})();
+
 var tag = document.createElement("algho-viewer");
 tag.setAttribute("bot-id", AMBIENTE.bot);
 if (AMBIENTE.autostart) tag.setAttribute("question-id", AMBIENTE.autostart);
