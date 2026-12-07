@@ -473,10 +473,13 @@ var AMBIENTE = (function () {
     ? { nome: 'staging',
         // P243 (2026-10-29): bot nuovo su staging, come richiesto.
         // Il precedente era d365d904d2357c42159c4ef242a86980 (prima ancora c1cf74305c4c42d8eaf9f2ec1d72375d).
-        bot: '78badb13afd5cd8c0430a07d90637545',
+        // P275 (2026-12-07): su staging il bot dell'agente OTB (Form verso /otb/v3/agente, il mercato lo ricava dall'indirizzo
+        // della pagina). Il precedente era 78badb13afd5cd8c0430a07d90637545 (bot ITA con i flussi n8n)
+        bot: '403f722c2ca2cdd66b02fb606764c848',
         // P251 (2026-11-12): l'autostart del bot di staging, la domanda 1430874 (attributo question-id del player,
         // come il parametro autostartQuestionId). Solo staging: in produzione nessun autostart
-        autostart: '1430874',
+        // (nessun autostart: la domanda 1430874 e' del bot ITA precedente, su un altro bot Algho risponde 400)
+        autostart: '',
         // P237b (2026-10-09): il bot d365d904 vive sul player di PRODUZIONE.
         // Verificato aprendo la stessa pagina sui due player: su staging-fe
         // esce una pagina vuota, su virtualassistant la chat si apre (il bot
@@ -489,20 +492,8 @@ var AMBIENTE = (function () {
         player: ALGHO_PLAYER };
 })();
 
-// P273 (27/11/2026): su staging UK e USA hanno un bot proprio (contenuti di Composer per mercato: spedizioni,
-// tempi, contatti). Si sceglie dal paese nell'indirizzo (/en-gb/, /en-us/); tutti gli altri restano sul bot
-// ITA. Ogni bot ha il suo autostart (l'1430874 e' del bot ITA, sugli altri Algho risponde 400): UK 1432974,
-// USA 1432986 (indicati da Loris il 27/11/2026).
-(function () {
-  if (AMBIENTE.nome !== 'staging') return;
-  var BOT_PAESE = {
-    gb: { bot: '917c7ad50e55d91a816d8345084fc927', autostart: '1432974' },
-    us: { bot: '9621f873e554947913a54a0c3791e1a2', autostart: '1432986' }
-  };
-  var m = String(location.pathname || '').match(/^\/[a-z]{2}-([a-z]{2})(\/|$)/i);
-  var paese = m ? m[1].toLowerCase() : '';
-  if (BOT_PAESE[paese]) { AMBIENTE.bot = BOT_PAESE[paese].bot; AMBIENTE.autostart = BOT_PAESE[paese].autostart; }
-})();
+// P273/P274 (27/11/2026): i bot UK (917c7ad50e55d91a816d8345084fc927, autostart 1432974) e USA (9621f873e554947913a54a0c3791e1a2,
+// autostart 1432986) sono sospesi da P275: l'agente OTB serve tutti i mercati con lo stesso bot.
 
 var tag = document.createElement("algho-viewer");
 tag.setAttribute("bot-id", AMBIENTE.bot);
