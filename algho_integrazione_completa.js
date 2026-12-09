@@ -478,9 +478,10 @@ var AMBIENTE = (function () {
         bot: '403f722c2ca2cdd66b02fb606764c848',
         // P251 (2026-11-12): l'autostart del bot di staging, la domanda 1430874 (attributo question-id del player,
         // come il parametro autostartQuestionId). Solo staging: in produzione nessun autostart
-        // P277 (09/12/2026): nessun autostart. Il 1441521 (P276) su questo bot da' 400 «Intent with ID 1441521 doesn't belong
-        // to bot 403f722c...» e il widget resta sui tre pallini: va messo l'id di un intent DEL bot 403f722c
-        autostart: '',
+        // P278 (09/12/2026): autostart = intent 1439995 «Autostart privacy» del bot 403f722c (form dei consensi), indicato da
+        // Loris e provato sull'API Algho (200, «Marni ti da il benvenuto... autorizzazioni»). Il 1441521 (P276) non era di
+        // questo bot: 400 e widget fermo sui tre pallini
+        autostart: '1439995',
         // P237b (2026-10-09): il bot d365d904 vive sul player di PRODUZIONE.
         // Verificato aprendo la stessa pagina sui due player: su staging-fe
         // esce una pagina vuota, su virtualassistant la chat si apre (il bot
