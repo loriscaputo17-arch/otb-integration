@@ -478,9 +478,9 @@ var AMBIENTE = (function () {
         bot: '403f722c2ca2cdd66b02fb606764c848',
         // P251 (2026-11-12): l'autostart del bot di staging, la domanda 1430874 (attributo question-id del player,
         // come il parametro autostartQuestionId). Solo staging: in produzione nessun autostart
-        // P276 (09/12/2026): autostart del bot dell'agente = intent 1441521 (form dei consensi a training e profilazione),
-        // indicato da Loris. Senza, all'apertura della chat il form non partiva (dal 07/12, P275)
-        autostart: '1441521',
+        // P277 (09/12/2026): nessun autostart. Il 1441521 (P276) su questo bot da' 400 «Intent with ID 1441521 doesn't belong
+        // to bot 403f722c...» e il widget resta sui tre pallini: va messo l'id di un intent DEL bot 403f722c
+        autostart: '',
         // P237b (2026-10-09): il bot d365d904 vive sul player di PRODUZIONE.
         // Verificato aprendo la stessa pagina sui due player: su staging-fe
         // esce una pagina vuota, su virtualassistant la chat si apre (il bot
