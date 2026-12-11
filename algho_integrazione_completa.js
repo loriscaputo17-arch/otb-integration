@@ -2189,13 +2189,19 @@ window.__alghoDiagnostica = function () {
       scrivi(n, numero);
       var f = n.form || document;
       var e = f.querySelector('input[name="orderEmail"]');
-      if (e && email && !e.value) scrivi(e, email);
+      var eChat = '';
+      if (e && email && !e.value) { scrivi(e, email); eChat = email; }
       email = '';
       try { (e || n).scrollIntoView({ block: 'center' }); } catch (x) { /* scrollIntoView non supportato: il modulo resta dove si trova */ }
       // con l'email gia' scritta il cursore va sul bottone del modulo; senza, sull'email
+      // P280 MCR-4795 (11/12/2026): numero ed email arrivati dalla chat (MAO li ha gia' fatti combaciare) = il modulo
+      // di ricerca si invia da solo e il cliente atterra nel dettaglio dell'ordine. E' solo una ricerca (nessuna azione
+      // sull'ordine); senza email dalla chat resta com'era: compilato, il cliente la scrive e invia lui
+      var daChat = !!(e && e.value && e.value === eChat);
       try {
         if (e && !e.value) e.focus({ preventScroll: true });
         else { var bt = f.querySelector('button[type="submit"], input[type="submit"]'); if (bt) bt.focus({ preventScroll: true }); }
+        if (daChat && bt) setTimeout(function () { try { bt.click(); } catch (x) { /* bottone sparito: il modulo resta compilato */ } }, 400);
       } catch (x) { /* focus con preventScroll non supportato: niente cursore, il modulo e' compilato lo stesso */ }
     }, 250);
     return true;
