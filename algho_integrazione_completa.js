@@ -2210,7 +2210,20 @@ window.__alghoDiagnostica = function () {
   window.marniCompilaOrdine = compilaOrdine;
 
   // per i flussi: window.marniVai(url) porta il cliente su una pagina del sito
-  window.marniVai = function (href) { if (stessoSito(href)) vai(href); else { try { window.open(href, '_blank', 'noopener'); } catch (e) { /* window.open bloccato dal browser: il cliente puo' usare il link */ } } };
+  // P281 (11/12/2026, MCR-4795): quando la pagina la apre Algho (payload), si passa dal link della chat con lo stesso
+  // indirizzo, se c'e': cosi' valgono le stesse regole del clic (email dell'ordine, guida del capo, modulo gia' qui)
+  function linkInChat(href) {
+    try {
+      var h = document.querySelector('algho-viewer'), r = h && h.shadowRoot;
+      var tutti = [].slice.call((r || document).querySelectorAll('a[data-mr-vai]'));
+      for (var i = tutti.length - 1; i >= 0; i--) if (tutti[i].href === href) return tutti[i];
+    } catch (e) { /* shadow DOM non leggibile: si apre l'indirizzo come prima */ }
+    return null;
+  }
+  window.marniVai = function (href) {
+    if (stessoSito(href)) { var a = linkInChat(href); if (a) segui(a, true); else vai(href); }
+    else { try { window.open(href, '_blank', 'noopener'); } catch (e) { /* window.open bloccato dal browser: il cliente puo' usare il link */ } }
+  };
 })();
 
 // ---------- 9. RICOMINCIA — bottone nell'header del widget ----------
