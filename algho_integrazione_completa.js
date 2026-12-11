@@ -657,11 +657,36 @@ document.body.appendChild(script);
       if (!p) { p = document.createElement('p'); p.className = 'mr-intro mr-esito-aggiungi'; el.parentNode && el.parentNode.insertBefore(p, el.nextSibling); }
       p.textContent = L.errore;
     };
+    if (el.getAttribute('data-mr-in-corso')) return;   // un tocco solo mentre il sito risponde
+    el.setAttribute('data-mr-in-corso', '1');
+    var testoBottone = el.textContent;
+    el.textContent = L.attesa;
     window.trasferisciAlCarrello(ids, false).then(function (fatti) {
-      if (!fatti) { avviso(); return; }
+      el.removeAttribute('data-mr-in-corso');
+      if (!fatti) { el.textContent = testoBottone; avviso(); return; }
+      // 11/12/2026 (Figma #33): si resta in chat. Il bottone diventa l'esito, il contatore del sito si aggiorna e sopra
+      // «Vai al carrello» compaiono «Il tuo carrello (n)» e il totale letti dal carrello del sito (prima si andava al carrello)
+      el.textContent = L.fatto + nome + '.';
+      el.classList.add('mr-aggiungi--fatto');
       MemoriaChat.fai(k, { testo: L.fatto + nome + '.', vai: L.vai, href: '/' + loc + '/cart' });
-      location.href = '/' + loc + '/cart';
-    }, function (e) { segnala('carrello', e, 'aggiungi'); avviso(); });
+      try { if (window.__sincronizzaCarrello) window.__sincronizzaCarrello(); } catch (e) { segnala('carrello', e, 'sincronizza'); }
+      try { eventoGA('add_to_cart', { source: 'chat', items: ids.map(function (x) { return { item_id: x }; }) }); } catch (e) { segnala('analytics', e, 'add_to_cart'); }
+      mostraTotale(el, L);
+    }, function (e) { el.removeAttribute('data-mr-in-corso'); el.textContent = testoBottone; segnala('carrello', e, 'aggiungi'); avviso(); });
+  }
+  // il riquadro .mr-carrello-totale della stessa risposta (lo mette il server, nascosto): «Il tuo carrello (n)» + «Totale: ...»
+  function mostraTotale(el, L) {
+    var msg = el.closest ? el.closest('.message-text, .other-message-body') : null;
+    var box = msg ? msg.querySelector('.mr-carrello-totale') : null;
+    if (!box || !window.__marniLeggiCarrello) return;
+    window.__marniLeggiCarrello().then(function (d) {
+      if (!d || !d.righe || !d.righe.length) return;
+      box.textContent = '';
+      var p = document.createElement('p'); p.className = 'mr-intro mr-carrello-titolo'; p.textContent = L.carrello.replace('{n}', d.righe.length);
+      box.appendChild(p);
+      if (d.totale) { var t = document.createElement('div'); t.className = 'mr-box-totale'; t.textContent = L.totale + d.totale; box.appendChild(t); }
+      box.removeAttribute('hidden');
+    }).catch(function (e) { segnala('carrello', e, 'totale in chat'); });
   }
   function chiudiPannello(radice) {
     var p = radice.querySelector('.mr-sheet');
@@ -672,13 +697,13 @@ document.body.appendChild(script);
   // P236: la taglia scelta nel pannello va nel carrello del sito senza passare dalla chat.
   // L'esito si scrive nel messaggio "Scegli la taglia" al posto del bottone per riaprire.
   var TT = {
-    it: { attesa: 'Aggiungo al carrello…', fatto: 'Aggiunto al carrello: ', vai: 'Vai al carrello', errore: 'Non sono riuscito ad aggiungerlo al carrello. Riprova o aprilo sul sito.' },
-    en: { attesa: 'Adding to your bag…', fatto: 'Added to your bag: ', vai: 'Go to bag', errore: 'I could not add it to your bag. Please try again or open it on the site.' },
-    fr: { attesa: 'Ajout au panier…', fatto: 'Ajouté au panier : ', vai: 'Voir le panier', errore: 'Je n’ai pas pu l’ajouter au panier. Réessayez ou ouvrez-le sur le site.' },
-    de: { attesa: 'Wird in den Warenkorb gelegt…', fatto: 'In den Warenkorb gelegt: ', vai: 'Zum Warenkorb', errore: 'Der Artikel konnte nicht in den Warenkorb gelegt werden. Bitte erneut versuchen oder auf der Website öffnen.' },
-    es: { attesa: 'Añadiendo a la cesta…', fatto: 'Añadido a la cesta: ', vai: 'Ir a la cesta', errore: 'No he podido añadirlo a la cesta. Inténtalo de nuevo o ábrelo en la web.' },
-    ja: { attesa: 'ショッピングバッグに追加しています…', fatto: 'ショッピングバッグに追加しました：', vai: 'ショッピングバッグへ', errore: '追加できませんでした。もう一度お試しいただくか、サイトで開いてください。' },
-    ko: { attesa: '쇼핑백에 추가하는 중…', fatto: '쇼핑백에 추가했습니다: ', vai: '쇼핑백으로 이동', errore: '쇼핑백에 추가하지 못했습니다. 다시 시도하거나 사이트에서 열어 주세요.' }
+    it: { attesa: 'Aggiungo al carrello…', fatto: 'Aggiunto al carrello: ', vai: 'Vai al carrello', errore: 'Non sono riuscito ad aggiungerlo al carrello. Riprova o aprilo sul sito.', carrello: 'Il tuo carrello ({n})', totale: 'Totale: ' },
+    en: { attesa: 'Adding to your bag…', fatto: 'Added to your bag: ', vai: 'Go to bag', errore: 'I could not add it to your bag. Please try again or open it on the site.', carrello: 'Your bag ({n})', totale: 'Total: ' },
+    fr: { attesa: 'Ajout au panier…', fatto: 'Ajouté au panier : ', vai: 'Voir le panier', errore: 'Je n’ai pas pu l’ajouter au panier. Réessayez ou ouvrez-le sur le site.', carrello: 'Votre panier ({n})', totale: 'Total : ' },
+    de: { attesa: 'Wird in den Warenkorb gelegt…', fatto: 'In den Warenkorb gelegt: ', vai: 'Zum Warenkorb', errore: 'Der Artikel konnte nicht in den Warenkorb gelegt werden. Bitte erneut versuchen oder auf der Website öffnen.', carrello: 'Ihr Warenkorb ({n})', totale: 'Gesamt: ' },
+    es: { attesa: 'Añadiendo a la cesta…', fatto: 'Añadido a la cesta: ', vai: 'Ir a la cesta', errore: 'No he podido añadirlo a la cesta. Inténtalo de nuevo o ábrelo en la web.', carrello: 'Tu cesta ({n})', totale: 'Total: ' },
+    ja: { attesa: 'ショッピングバッグに追加しています…', fatto: 'ショッピングバッグに追加しました：', vai: 'ショッピングバッグへ', errore: '追加できませんでした。もう一度お試しいただくか、サイトで開いてください。', carrello: 'ショッピングバッグ（{n}）', totale: '合計：' },
+    ko: { attesa: '쇼핑백에 추가하는 중…', fatto: '쇼핑백에 추가했습니다: ', vai: '쇼핑백으로 이동', errore: '쇼핑백에 추가하지 못했습니다. 다시 시도하거나 사이트에서 열어 주세요.', carrello: '쇼핑백 ({n})', totale: '합계: ' }
   };
   function aggiungiTaglia(radice, tg) {
     var L = TT[linguaPagina()] || TT.en;
@@ -1710,6 +1735,7 @@ function eventoGA(nome, dati) {
           });
       });
   }
+  window.__marniLeggiCarrello = leggiRighe;   // 11/12: anche per il totale dopo un'aggiunta dalla chat (PiuSulleCard)
   function rimuovi(r) {
     if (!r.azione) return Promise.resolve(false);
     var u = r.azione + (r.azione.indexOf('?') >= 0 ? '&' : '?') + 'pid=' + encodeURIComponent(r.pid) + '&uuid=' + encodeURIComponent(r.uuid);
@@ -1805,6 +1831,12 @@ function eventoGA(nome, dati) {
   var L = T[linguaPagina()] || T.en;
   var CSS = '.mr-preferiti{cursor:pointer}' +
     '.mr-preferiti--fatto{cursor:default;opacity:.85}' +
+    // 11/12 (Figma #32 #33): la riga dei preferiti salvati da soli, il riquadro del totale e il bottone gia' usato
+    '.mr-preferiti--auto{cursor:default!important;margin:0 0 8px!important}' +
+    '.mr-carrello-totale[hidden]{display:none!important}' +
+    '.mr-carrello-totale .mr-carrello-titolo{margin:0 0 12px!important}' +
+    '.mr-carrello-totale .mr-box-totale{display:block!important;border:1px solid #CCCCCC!important;background:#FFFFFF!important;padding:12px!important;margin:0 0 12px!important;font-size:14px!important;line-height:16px!important;color:#0D0D0D!important}' +
+    '.mr-aggiungi.mr-aggiungi--fatto{cursor:default!important;background:#FFFFFF!important;color:#0D0D0D!important;border:none!important;padding:8px 0 0!important;text-align:left!important}' +
     '.mr-riepilogo-preferiti{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}' +
     '.mr-pref-capo{width:31%;min-width:90px;font-size:12px;line-height:16px}' +
     '.mr-pref-capo img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}' +
@@ -1996,6 +2028,32 @@ window.__alghoDiagnostica = function () {
       var dopo = ora - (radice.__mrInvio || 0);
       if (radice.__mrInvio && dopo >= PAUSA_AUTO && dopo <= FINESTRA_AUTO) nuovo = tutti[i];
     }
+    // 04/12 + 11/12/2026 (Figma #32 #33): il cliente ha confermato o chiesto lui («sì, confermo», «puoi aggiungere ... al
+    // carrello / alla wishlist?»): il server mette data-mr-auto sul bottone «Aggiungi al carrello» (.mr-aggiungi) o sulla
+    // riga dei preferiti (.mr-preferiti) e qui si premono da soli, una volta, solo su una risposta NUOVA (stesse regole di
+    // tempo dei link) e mai due volte lo stesso capo. Il clic passa dai gestori di PiuSulleCard e PreferitiInChat
+    var tasti = radice.querySelectorAll('.mr-aggiungi[data-mr-auto], .mr-preferiti[data-mr-auto]'), daPremere = [];
+    for (var j = 0; j < tasti.length; j++) {
+      if (tasti[j].__mrVisto) continue;
+      tasti[j].__mrVisto = true;
+      var dopoT = ora - (radice.__mrInvio || 0);
+      if (radice.__mrInvio && dopoT >= PAUSA_AUTO && dopoT <= FINESTRA_AUTO) daPremere.push(tasti[j]);
+    }
+    daPremere.forEach(function (t) {
+      // lo stesso capo non parte da solo due volte in 10 minuti (un capo per voce: carrello e preferiti non si sovrascrivono)
+      var idT = (t.classList.contains('mr-preferiti') ? 'p:' : 'c:') + String(t.getAttribute('data-ids') || t.getAttribute('data-pid') || '');
+      var chiaveT = 'marni_auto_aggiunte', fattoT = false;
+      try {
+        var q = JSON.parse(sessionStorage.getItem(chiaveT) || '{}') || {};
+        if (q[idT] && ora - q[idT] < 600000) fattoT = true;
+        else { q[idT] = ora; sessionStorage.setItem(chiaveT, JSON.stringify(q)); }
+      } catch (e) { /* storage non disponibile: si va avanti */ }
+      if (!fattoT) setTimeout(function () {
+        // gia' fatto (lo dice la memoria della chat, non la chiave data-mr-k che la scansione mette a ogni bottone): niente
+        var kT = t.getAttribute('data-mr-k');
+        if (t.isConnected && !(kT && MemoriaChat.fatto(kT)) && !t.classList.contains('mr-preferiti--fatto') && !t.classList.contains('mr-aggiungi--fatto')) t.click();
+      }, ATTESA_AUTO);
+    });
     if (!nuovo || !stessoSito(nuovo.href)) return;
     // rete di sicurezza contro un giro a vuoto: la stessa pagina non si riapre da sola entro 20 secondi
     var chiave = 'marni_auto_aperta';
