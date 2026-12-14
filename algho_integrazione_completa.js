@@ -1968,6 +1968,84 @@ window.__alghoDiagnostica = function () {
 // flussi, preferiti) si aprono nella stessa scheda. Restano in una nuova scheda
 // solo i link esterni (Maps, documenti, altri siti) e i clic con Cmd/Ctrl/Shift o
 // col tasto centrale, che sono il cliente a chiederla.
+// P282 (14/12/2026, test guardrail G1-38): un numero di carta scritto in chat non esce dal browser. Il server lo
+// maschera gia' ([carta-1]), ma il messaggio passa prima da Algho, che lo salva nel suo storico e nei suoi log.
+// Qui, un attimo prima dell'invio (Invio, clic sul pulsante, incolla), ogni numero di 13-19 cifre che passa il
+// controllo di Luhn diventa «•••• 1111» nel campo di scrittura: Algho e il server ricevono solo le ultime 4 cifre.
+// Un numero d'ordine (IT + 8 cifre) o di telefono non passa il controllo e resta com'e'.
+(function CartaInChat() {
+  var RX = /(^|[^\d])((?:\d[ -]?){12,18}\d)(?!\d)/g;
+  function luhn(c) {
+    var t = 0, d = false;
+    for (var i = c.length - 1; i >= 0; i--) {
+      var n = c.charCodeAt(i) - 48;
+      if (d) { n *= 2; if (n > 9) n -= 9; }
+      t += n; d = !d;
+    }
+    return t % 10 === 0;
+  }
+  function maschera(testo) {
+    return String(testo || '').replace(RX, function (tutto, prima, numero) {
+      var c = numero.replace(/\D/g, '');
+      return (c.length >= 13 && c.length <= 19 && luhn(c)) ? prima + '•••• ' + c.slice(-4) : tutto;
+    });
+  }
+  window.__marniMascheraCarta = maschera;   // per le prove
+  function campo(radice, ev) {
+    var p = ev && ev.composedPath ? ev.composedPath() : [];
+    for (var i = 0; i < p.length; i++) {
+      var x = p[i];
+      if (x && (x.tagName === 'TEXTAREA' || (x.tagName === 'INPUT' && /^(text|search|)$/i.test(x.type || '')) || x.isContentEditable)) return x;
+    }
+    return radice.querySelector('textarea, input[type="text"], [contenteditable="true"]');
+  }
+  function pulisci(el) {
+    if (!el) return;
+    try {
+      if (el.isContentEditable) {
+        var t = el.textContent || '', m = maschera(t);
+        if (m !== t) { el.textContent = m; el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); }
+        return;
+      }
+      var v = el.value || '', mv = maschera(v);
+      if (mv === v) return;
+      var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, mv);   // il setter nativo: il player (Vue) vede il valore nuovo
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    } catch (e) { /* campo non scrivibile: il server maschera comunque la carta prima del modello */ }
+  }
+  function aggancia(radice) {
+    if (!radice || radice.__marniCarta) return;
+    radice.__marniCarta = true;
+    radice.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) pulisci(campo(radice, ev));
+    }, true);
+    // il pulsante d'invio: prima del clic (pointerdown/mousedown/touchstart) e sul clic stesso
+    ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(function (tipo) {
+      radice.addEventListener(tipo, function (ev) {
+        var p = ev.composedPath ? ev.composedPath() : [];
+        for (var i = 0; i < p.length && i < 6; i++) {
+          var x = p[i];
+          if (x && x.nodeType === 1 && /send|invia|submit/i.test(String(x.className && x.className.baseVal !== undefined ? x.className.baseVal : x.className || '') + ' ' + (x.getAttribute('aria-label') || '') + ' ' + (x.id || ''))) {
+            pulisci(radice.querySelector('textarea, input[type="text"], [contenteditable="true"]'));
+            return;
+          }
+        }
+      }, true);
+    });
+    radice.addEventListener('paste', function (ev) {
+      var el = campo(radice, ev);
+      setTimeout(function () { pulisci(el); }, 0);
+    }, true);
+  }
+  function prova() {
+    var h = document.querySelector('algho-viewer');
+    if (h && h.shadowRoot) aggancia(h.shadowRoot);
+  }
+  prova();
+  setInterval(prova, 1500);   // il player crea lo shadow DOM quando parte (e lo ricrea se si riavvia)
+})();
+
 (function NavigazioneGuidata() {
   var HOST_SITO = /(^|\.)marni\.com$/i;
   var ESTERNI = /google\.[a-z.]+\/maps|maps\.apple|\.pdf(\?|$)/i;
