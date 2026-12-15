@@ -2775,7 +2775,9 @@ function scordaCookieAlgho() {
   // ---------- risposte dell'agente: argomento, handover, errori ----------
   function leggiRisposte(rad) {
     try {
-      var meta = rad.querySelectorAll('.mr-meta');
+      // 15/12/2026: le risposte v3 hanno il marcatore .mr-r con data-motivo/intento/esito/risolutiva (prima si leggeva solo il
+      // .mr-meta dei flussi v2 e con il v3 l'evento answer non partiva). Motivo = tassonomia di docs/eventi_analytics.md §3c
+      var meta = rad.querySelectorAll('.mr-meta, .mr-r[data-motivo]');
       for (var i = 0; i < meta.length; i++) {
         var m = meta[i];
         if (m.__mrLetto) continue;
@@ -2783,7 +2785,12 @@ function scordaCookieAlgho() {
         var d = BASE();
         d.intento = m.getAttribute('data-intento') || '';
         d.scope = m.getAttribute('data-scope') || '';
-        d.argomento = m.getAttribute('data-argomento') || '';
+        d.argomento = m.getAttribute('data-argomento') || m.getAttribute('data-motivo') || '';
+        if (m.hasAttribute('data-motivo')) {
+          d.motivo = m.getAttribute('data-motivo') || '';
+          d.esito = m.getAttribute('data-esito') || '';
+          d.risolutiva = m.getAttribute('data-risolutiva') === '1';
+        }
         push('answer', d);
         // P174 (MCR-4565): il passaggio al servizio clienti va contato anche
         // quando lo propone l'agente, non solo quando il cliente clicca la chip
