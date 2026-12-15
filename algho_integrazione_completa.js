@@ -706,6 +706,8 @@ document.body.appendChild(script);
     ja: { attesa: 'ショッピングバッグに追加しています…', fatto: 'ショッピングバッグに追加しました：', vai: 'ショッピングバッグへ', errore: '追加できませんでした。もう一度お試しいただくか、サイトで開いてください。', carrello: 'ショッピングバッグ（{n}）', totale: '合計：' },
     ko: { attesa: '쇼핑백에 추가하는 중…', fatto: '쇼핑백에 추가했습니다: ', vai: '쇼핑백으로 이동', errore: '쇼핑백에 추가하지 못했습니다. 다시 시도하거나 사이트에서 열어 주세요.', carrello: '쇼핑백 ({n})', totale: '합계: ' }
   };
+  // 15/12/2026: anche al ritorno sulla pagina (conversazione ripristinata) il riquadro «Il tuo carrello (n)» si ridisegna
+  window.__marniMostraTotale = function (el) { try { mostraTotale(el, TT[linguaPagina()] || TT.en); } catch (e) { segnala('carrello', e, 'totale al ritorno'); } };
   function aggiungiTaglia(radice, tg) {
     var L = TT[linguaPagina()] || TT.en;
     var ids = String(tg.getAttribute('data-ids') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -2585,6 +2587,10 @@ function scordaCookieAlgho() {
     var msg = b.closest ? b.closest('.message-text, .other-message-body') : null;
     var giaLink = msg && msg.querySelector('a.mr-card-media--carrello, a.mr-card-azione[href*="/cart"]');
     MemoriaChat.mostra(b, giaLink ? { testo: fatto.testo } : fatto);
+    // il riquadro del carrello (letto adesso dal sito) solo nell'ultima risposta che ce l'ha: e' lo stato di adesso, non di allora
+    var box = msg && msg.querySelector('.mr-carrello-totale');
+    var tutti = radice.querySelectorAll('.mr-carrello-totale');
+    if (box && tutti.length && tutti[tutti.length - 1] === box && window.__marniMostraTotale) window.__marniMostraTotale(b);
   }
 
   function scansiona(radice) {
