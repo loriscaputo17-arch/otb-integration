@@ -2236,7 +2236,7 @@ window.__alghoDiagnostica = function () {
   var CHIAVE_EMAIL_ORDINE = 'marni_ordine_email';
   function ricordaEmailOrdine(a, hash) {
     try {
-      var m = String(hash || '').match(/^#mr-ordine=([A-Z]{2}\d{8})$/i), e = a.getAttribute('data-mr-email') || '';
+      var m = String(hash || '').match(/^#mr-ordine=((?:[A-Z]{2})?\d{8})$/i), e = a.getAttribute('data-mr-email') || '';
       if (m && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) sessionStorage.setItem(CHIAVE_EMAIL_ORDINE, JSON.stringify({ n: m[1].toUpperCase(), e: e, t: Date.now() }));
     } catch (x) { /* storage del browser non disponibile (navigazione privata, cookie bloccati): si va avanti senza ricordarlo (il modulo dell'ordine resta senza email: il cliente la scrive) */ }
   }
@@ -2254,7 +2254,7 @@ window.__alghoDiagnostica = function () {
     campo.dispatchEvent(new Event('change', { bubbles: true }));
   }
   function compilaOrdine(hash) {
-    var m = String(hash || '').match(/^#mr-ordine=([A-Z]{2}\d{8})$/i);
+    var m = String(hash || '').match(/^#mr-ordine=((?:[A-Z]{2})?\d{8})$/i);
     if (!m) return false;
     var numero = m[1].toUpperCase();
     var email = prendiEmailOrdine(numero);
