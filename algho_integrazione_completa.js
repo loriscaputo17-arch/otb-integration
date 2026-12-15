@@ -2580,7 +2580,11 @@ function scordaCookieAlgho() {
     var fatto = MemoriaChat.fatto(k);
     if (!fatto) return;
     b.style.setProperty('display', 'none', 'important');
-    MemoriaChat.mostra(b, fatto);
+    // 15/12/2026: se la risposta ha gia' il suo «Vai al carrello» (quello del server, con la miniatura) non se ne aggiunge
+    // un secondo: prima al ritorno sulla pagina comparivano due «Vai al carrello» uno sotto l'altro
+    var msg = b.closest ? b.closest('.message-text, .other-message-body') : null;
+    var giaLink = msg && msg.querySelector('a.mr-card-media--carrello, a.mr-card-azione[href*="/cart"]');
+    MemoriaChat.mostra(b, giaLink ? { testo: fatto.testo } : fatto);
   }
 
   function scansiona(radice) {
