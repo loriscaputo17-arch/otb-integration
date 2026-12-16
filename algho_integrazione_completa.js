@@ -503,6 +503,8 @@ if (AMBIENTE.autostart) tag.setAttribute("question-id", AMBIENTE.autostart);
 tag.setAttribute("language", linguaPagina());
 tag.setAttribute("widget", "true");
 tag.setAttribute("audio", "false");
+// MCR-4928 (16/12, Francesco Sampoli/Algho): i suoni del player (anche quello di «Ricomincia») si spengono con sound="false"
+tag.setAttribute("sound", "false");
 tag.setAttribute("voice", "false");
 tag.setAttribute("open", "false");
 // P269 (24/11/2026): i tooltip del player spenti, al loro posto quelli del browser (indicazione di Algho: attributo
