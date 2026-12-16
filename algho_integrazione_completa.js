@@ -3435,4 +3435,71 @@ function scordaCookieAlgho() {
   Widget.aOgniCambio(applica);
 })();
 
+// ============================================================
+// 24. RITOCCHI DEL 16/12/2026 (lista UI di Martina)
+//  - MCR-4944 MCR-4834 MCR-4882: le 4 chip di benvenuto mandano al bot il valore italiano (optionValue), e la bolla del
+//    cliente lo mostrava in italiano anche su /ja-jp/, /en-us/, /fr-fr/. Qui la bolla prende il testo della lingua della
+//    pagina, anche nella cronologia ripristinata; e il bottone coreano ancora in italiano prende il suo testo.
+//  - MCR-4864 MCR-4896: «Sì» e «NO» scritti in modo diverso (la traduzione del player): tutte le risposte brevi dei
+//    bottoni (Sì, No, Yes, Oui, Non...) con la sola iniziale maiuscola.
+//  - MCR-4934: sotto il messaggio «nessun operatore disponibile» il bottone verso il modulo di contatto del mercato.
+// ============================================================
+(function ritocchi1612() {
+  var lingua = linguaPagina();
+  var CHIP = {
+    'Dove si trova il mio ordine?': { en: 'Where is my order?', fr: 'Où se trouve ma commande ?', de: 'Wo befindet sich meine Bestellung?', es: '¿Dónde está mi pedido?', ja: '私の注文はどこにありますか？', ko: '내 주문은 어디에 있나요?' },
+    "Ho bisogno d'aiuto con la taglia": { en: 'I need help with the size', fr: "J'ai besoin d'aide avec la taille", de: 'Ich brauche Hilfe mit der Größe', es: 'Necesito ayuda con la talla', ja: 'サイズについて助けが必要です', ko: '사이즈 선택을 도와주세요' },
+    'Ispirami con le novità Marni': { en: 'Inspire me with the latest from Marni', fr: 'Inspire-moi avec les nouveautés Marni', de: 'Inspiriere mich mit den Neuheiten von Marni', es: 'Inspírame con las novedades de Marni', ja: 'Marniの最新情報で私をインスパイアして。', ko: 'Marni의 신상품으로 영감을 주세요' },
+    'Come posso modificare o restituire il mio ordine?': { en: 'How can I modify or return my order?', fr: 'Comment puis-je modifier ou retourner ma commande ?', de: 'Wie kann ich meine Bestellung ändern oder zurückgeben?', es: '¿Cómo puedo modificar o devolver mi pedido?', ja: '注文を変更または返品するにはどうすればよいですか？', ko: '주문을 어떻게 변경하거나 반품할 수 있나요?' }
+  };
+  var BREVI = /^(s[iìí]|no|yes|oui|non|ja|nein|ok)$/i;
+  var CONTATTI = { it: 'Contattaci', en: 'Contact us', fr: 'Nous contacter', de: 'Kontakt', es: 'Contáctanos', ja: 'お問い合わせ', ko: '문의하기' };
+  var RX_NESSUNO = /(Contattaci|Contact us|Contactez-nous|Kontaktiere uns|Contáctanos|お問い合わせ|문의하기)[\s\S]*marni\.com|marni\.com[\s\S]*(お問い合わせ|문의하기)/i;
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function foglia(el) {   // l'elemento piu' interno che contiene il testo (per non togliere icone o strutture)
+    while (el && el.children && el.children.length === 1) el = el.children[0];
+    return el && el.children && el.children.length === 0 ? el : null;
+  }
+  function applica(radice) {
+    try {
+      if (lingua !== 'it') {
+        // bolle del cliente e bottoni ancora in italiano
+        var cand = radice.querySelectorAll('.myself-message .message-text, button, [role="button"]');
+        for (var i = 0; i < cand.length; i++) {
+          var t = norm(cand[i].textContent), tr = CHIP[t] && CHIP[t][lingua];
+          if (!tr) continue;
+          var f = foglia(cand[i]);
+          if (f) f.textContent = tr;
+        }
+      }
+      // Si'/No con la sola iniziale maiuscola
+      var bt = radice.querySelectorAll('button, [role="button"]');
+      for (var j = 0; j < bt.length; j++) {
+        var cls = typeof bt[j].className === 'string' ? bt[j].className : '';
+        if (/\bmr-/.test(cls)) continue;
+        var s = norm(bt[j].textContent);
+        if (!BREVI.test(s)) continue;
+        var giusto = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+        if (s !== giusto) { var g = foglia(bt[j]); if (g) g.textContent = giusto; }
+      }
+      // nessun operatore: il bottone verso il modulo di contatto del mercato
+      var bot = radice.querySelectorAll('.other-message .message-text > .p');
+      for (var k = 0; k < bot.length; k++) {
+        var p = bot[k];
+        if (p.querySelector('[data-mr-contatti]') || !RX_NESSUNO.test(p.textContent || '')) continue;
+        var loc = (location.pathname.match(/^\/([a-z]{2}-[a-z]{2})\//i) || [null, lingua === 'it' ? 'it-it' : 'en-gb'])[1].toLowerCase();
+        var a = document.createElement('a');
+        a.className = 'mr-card-azione';
+        a.setAttribute('data-mr-contatti', '1');
+        a.href = '/' + loc + '/help?content=help-contact-us';
+        a.target = '_self';
+        var sp = document.createElement('span'); sp.className = 'mr-card-azione-testo'; sp.textContent = CONTATTI[lingua] || CONTATTI.en;
+        a.appendChild(sp);
+        p.appendChild(a);
+      }
+    } catch (e) { segnala('ritocchi', e, '1612'); }
+  }
+  Widget.aOgniCambio(applica);
+})();
+
 })();
