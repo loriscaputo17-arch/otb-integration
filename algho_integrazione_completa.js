@@ -3454,7 +3454,19 @@ function scordaCookieAlgho() {
   };
   var BREVI = /^(s[iìí]|no|yes|oui|non|ja|nein|ok)$/i;
   var CONTATTI = { it: 'Contattaci', en: 'Contact us', fr: 'Nous contacter', de: 'Kontakt', es: 'Contáctanos', ja: 'お問い合わせ', ko: '문의하기' };
-  var RX_NESSUNO = /(Contattaci|Contact us|Contactez-nous|Kontaktiere uns|Contáctanos|お問い合わせ|문의하기)[\s\S]*marni\.com|marni\.com[\s\S]*(お問い合わせ|문의하기)/i;
+  var RX_NESSUNO = /(Contattaci|Contact us|Contactez-nous|Kontaktiere uns|Contáctanos|お問い合わせ|문의하기)[\s\S]*marni\.com|marni\.com[\s\S]*(お問い合わせ|문의하기)|modulo di contatto|contact form|formulaire de contact|Kontaktformular|formulario de contacto|お問い合わせフォーム|문의 양식/i;
+  // il «No» dei consensi tradotto dove il player lascia l'inglese (ja-jp: «はい» / «NO»)
+  var NO = { ja: 'いいえ', ko: '아니요' };
+  // MCR-4934 MCR-4896: modulo dell'operatore (nome + Conferma) e bottoni Si'/No come gli altri bottoni Marni
+  var CSS16 =
+    '.other-message-form .card-item.card-item-title{min-height:40px!important;display:flex!important;align-items:center!important;justify-content:center!important}' +
+    '.other-message-form .form-field{margin:0 64px 0 40px!important;padding:0!important;background:transparent!important}' +
+    '.other-message-form .form-field input{width:100%!important;height:40px!important;box-sizing:border-box!important;background:#FFFFFF!important;border:0!important;border-bottom:1px solid #CCCCCC!important;border-radius:0!important;padding:0!important;font:inherit!important;font-size:14px!important;color:#0D0D0D!important}' +
+    '.other-message-form .form-field input:focus{border-bottom-color:#0D0D0D!important;outline:none!important}' +
+    '.other-message-form .form-action,.other-message-form .message-form-actions,.other-message-form .message-form-option-content,.other-message-form .message-form-option-items{background:transparent!important;margin:0!important;padding:0!important;justify-content:flex-start!important}' +
+    '.other-message-form .form-field ~ .form-action{margin:16px 64px 24px 40px!important}' +
+    '.other-message-form .message-button button{height:40px!important;padding:0 24px!important;background:#FFFFFF!important;border:1px solid #0D0D0D!important;border-radius:0!important;color:#0D0D0D!important;font:inherit!important;font-size:14px!important}' +
+    '.other-message-form .message-button button[disabled]{border-color:#CCCCCC!important;color:#8C8C8C!important}';
   function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
   function foglia(el) {   // l'elemento piu' interno che contiene il testo (per non togliere icone o strutture)
     while (el && el.children && el.children.length === 1) el = el.children[0];
@@ -3480,13 +3492,21 @@ function scordaCookieAlgho() {
         var s = norm(bt[j].textContent);
         if (!BREVI.test(s)) continue;
         var giusto = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-        if (s !== giusto) { var g = foglia(bt[j]); if (g) g.textContent = giusto; }
+        if (/^no$/i.test(s) && NO[lingua]) giusto = NO[lingua];
+        // i bottoni dei consensi sono card-item con dentro .card-title e un input radio: il testo sta in .card-title
+        if (s !== giusto) { var g = bt[j].querySelector('.card-title, .focused') || foglia(bt[j]); if (g) g.textContent = giusto; }
       }
       // nessun operatore: il bottone verso il modulo di contatto del mercato
+      if (!radice.querySelector('style[data-mr-1612]')) { var st = document.createElement('style'); st.setAttribute('data-mr-1612', '1'); st.textContent = CSS16; radice.appendChild(st); }
       var bot = radice.querySelectorAll('.other-message .message-text > .p');
       for (var k = 0; k < bot.length; k++) {
         var p = bot[k];
-        if (p.querySelector('[data-mr-contatti]') || !RX_NESSUNO.test(p.textContent || '')) continue;
+        if (p.querySelector('[data-mr-contatti]')) continue;
+        var mt = p.parentNode;
+        var intent = mt && mt.getAttribute ? String(mt.getAttribute('content') || '') : '';
+        // il messaggio dell'intent (non la domanda del nome che lo segue) o, se l'intent cambia nome, il testo
+        var eIntent = /operatori non disponibili/i.test(intent) && !/\?\s*$/.test(norm(p.textContent));
+        if (!eIntent && !RX_NESSUNO.test(p.textContent || '')) continue;
         var loc = (location.pathname.match(/^\/([a-z]{2}-[a-z]{2})\//i) || [null, lingua === 'it' ? 'it-it' : 'en-gb'])[1].toLowerCase();
         var a = document.createElement('a');
         a.className = 'mr-card-azione';
