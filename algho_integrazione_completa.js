@@ -3459,7 +3459,6 @@ function scordaCookieAlgho() {
   var NO = { ja: 'いいえ', ko: '아니요' };
   // MCR-4934 MCR-4896: modulo dell'operatore (nome + Conferma) e bottoni Si'/No come gli altri bottoni Marni
   var CSS16 =
-    '.other-message-form .card-item.card-item-title{min-height:40px!important;display:flex!important;align-items:center!important;justify-content:center!important}' +
     '.other-message-form .form-field{margin:0 64px 0 40px!important;padding:0!important;background:transparent!important}' +
     '.other-message-form .form-field input{width:100%!important;height:40px!important;box-sizing:border-box!important;background:#FFFFFF!important;border:0!important;border-bottom:1px solid #CCCCCC!important;border-radius:0!important;padding:0!important;font:inherit!important;font-size:14px!important;color:#0D0D0D!important}' +
     '.other-message-form .form-field input:focus{border-bottom-color:#0D0D0D!important;outline:none!important}' +
