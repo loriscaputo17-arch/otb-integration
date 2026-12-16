@@ -3420,6 +3420,8 @@ function scordaCookieAlgho() {
     '.message-text .mr-card-azione:not(:has(.mr-card-azione-foto))::before,.mr-card-azione:not(:has(.mr-card-azione-foto))::before{content:none!important;display:none!important}' +
     '.message-text .mr-card-azione:not(:has(.mr-card-azione-foto)):not(:has(.mr-card-azione-freccia))::after,' +
     '.mr-card-azione:not(:has(.mr-card-azione-foto)):not(:has(.mr-card-azione-freccia))::after{content:"↗";margin-left:auto;padding-left:12px;flex:none;font-size:16px;line-height:1}' +
+    // 16/12 (screenshot di Martina): spazio fra il testo e la griglia delle card (il tema le attaccava: margin-top 0)
+    '.message-text .mr-intro ~ .mr-carosello,.message-text p ~ .mr-carosello,.message-text .mr-intro ~ div > .mr-carosello:first-child{margin-top:16px!important}' +
     // MCR-4795 (Martina 15/12): il totale dell'ordine e' la seconda riga della card, mai attaccato al numero
     '.mr-card-azione-testo:has(.mr-card-media-riga){display:block!important}' +
     '.mr-card-media-riga{display:block!important;margin-top:2px;color:#757575;font-size:12px;line-height:16px}' +
