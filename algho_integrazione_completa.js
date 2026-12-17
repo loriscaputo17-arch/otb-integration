@@ -3465,7 +3465,9 @@ function scordaCookieAlgho() {
     '.other-message-form .form-action,.other-message-form .message-form-actions,.other-message-form .message-form-option-content,.other-message-form .message-form-option-items{background:transparent!important;margin:0!important;padding:0!important;justify-content:flex-start!important}' +
     '.other-message-form .form-field ~ .form-action{margin:16px 64px 24px 40px!important}' +
     '.other-message-form .message-button button{height:40px!important;padding:0 24px!important;background:#FFFFFF!important;border:1px solid #0D0D0D!important;border-radius:0!important;color:#0D0D0D!important;font:inherit!important;font-size:14px!important}' +
-    '.other-message-form .message-button button[disabled]{border-color:#CCCCCC!important;color:#8C8C8C!important}';
+    '.other-message-form .message-button button[disabled]{border-color:#CCCCCC!important;color:#8C8C8C!important}' +
+    // MCR-4880 (17/12): al passaggio alla Live Chat l'agente non scrive nulla (parla Algho): la sua bolla vuota non si vede
+    '.other-message:has(.mr-op-vuoto),.message-container:has(.mr-op-vuoto){display:none!important}';
   function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
   function foglia(el) {   // l'elemento piu' interno che contiene il testo (per non togliere icone o strutture)
     while (el && el.children && el.children.length === 1) el = el.children[0];
