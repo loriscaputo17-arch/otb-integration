@@ -3418,6 +3418,8 @@ function scordaCookieAlgho() {
   var P = '.container-message-display .other-message .other-message-body .message-text > .p';
   var CSS =
     P + ':has(> :is(.mr-card-azione,.mr-carosello,.mr-card,.mr-ordine,.mr-ordine-box,.mr-ordine-consegna,.mr-azioni,.mr-chips):first-child)::before,' +
+    // 17/12 (screenshot MCR-4971): il riquadro del totale (nascosto finche' lo script non lo riempie) davanti a «Vai al carrello»
+    P + ':has(> .mr-carrello-totale:first-child)::before,' +
     P + ':has(> div:first-child > :is(.mr-carosello,.mr-card-azione,.mr-ordine-box):first-child):not(:has(.mr-intro))::before{display:none!important}' +
     '.message-text .mr-card-azione:not(:has(.mr-card-azione-foto))::before,.mr-card-azione:not(:has(.mr-card-azione-foto))::before{content:none!important;display:none!important}' +
     '.message-text .mr-card-azione:not(:has(.mr-card-azione-foto)):not(:has(.mr-card-azione-freccia))::after,' +
