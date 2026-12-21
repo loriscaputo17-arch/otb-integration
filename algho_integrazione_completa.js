@@ -669,8 +669,12 @@ document.body.appendChild(script);
       if (!fatti) { el.textContent = testoBottone; avviso(); return; }
       // 11/12/2026 (Figma #33): si resta in chat. Il bottone diventa l'esito, il contatore del sito si aggiorna e sopra
       // «Vai al carrello» compaiono «Il tuo carrello (n)» e il totale letti dal carrello del sito (prima si andava al carrello)
-      el.textContent = L.fatto + nome + '.';
+      // MCR-4981: l'esito non resta scritto nel bottone (il tema lo lasciava scuro, testo nero che andava a capo): il bottone
+      // si nasconde e l'esito e' una riga di testo, come al ritorno dal carrello
+      el.textContent = testoBottone;
       el.classList.add('mr-aggiungi--fatto');
+      el.style.setProperty('display', 'none', 'important');
+      MemoriaChat.mostra(el, { testo: L.fatto + nome + '.' });
       MemoriaChat.fai(k, { testo: L.fatto + nome + '.', vai: L.vai, href: '/' + loc + '/cart' });
       try { if (window.__sincronizzaCarrello) window.__sincronizzaCarrello(); } catch (e) { segnala('carrello', e, 'sincronizza'); }
       try { eventoGA('add_to_cart', { source: 'chat', items: ids.map(function (x) { return { item_id: x }; }) }); } catch (e) { segnala('analytics', e, 'add_to_cart'); }
@@ -1531,7 +1535,12 @@ function eventoGA(nome, dati) {
 // rileggerlo perche' il contatore e la pagina carrello si allineino.
 (function SincronizzazioneCarrello(){
 
+  var ultimoAggiornamento = 0;
   function aggiornaSito(){
+    // MCR-4981: al massimo una volta ogni 5 secondi (il widget ridisegna i messaggi mentre il cliente scrive)
+    var ora = Date.now();
+    if (ora - ultimoAggiornamento < 5000) return;
+    ultimoAggiornamento = ora;
     try{
       // 1) se il sito espone un proprio aggiornamento, usiamo quello
       if (window.dispatchEvent) {
@@ -1542,6 +1551,11 @@ function eventoGA(nome, dati) {
       // 2) se siamo sulla pagina carrello, la ricarichiamo: e' l'unico modo
       //    affidabile per mostrare il contenuto aggiornato
       if (/\/(cart|carrello|shopping-bag)\b/i.test(window.location.pathname)) {
+        // MCR-4981: una ricarica sola per minuto: dopo la ricarica la chat ripristina gli stessi messaggi, non e' un'aggiunta nuova
+        var ultima = 0;
+        try { ultima = +sessionStorage.getItem('mr-ricarica-carrello') || 0; } catch (e) { /* storage non disponibile */ }
+        if (ora - ultima < 60000) return;
+        try { sessionStorage.setItem('mr-ricarica-carrello', String(ora)); } catch (e) { /* storage non disponibile: si ricarica una volta */ }
         setTimeout(function(){ window.location.reload(); }, 1200);
         return;
       }
@@ -1580,12 +1594,16 @@ function eventoGA(nome, dati) {
   // 05/11/2026: l'esito scritto dallo script stesso (.mr-esito-taglia) non conta: chi ha aggiunto ha gia'
   // sincronizzato, e dopo un ricarico l'esito si riscrive dalla memoria (MemoriaChat): contarlo ricaricava di nuovo
   // la pagina carrello, senza fine
+  // MCR-4981 (Ilaria 19/12, «refresh continuo»): anche i testi scritti da questo script (esito, riquadro «Il tuo carrello (n)»,
+  // bottone gia' usato) non sono una conferma del server: prima sulla pagina del carrello facevano ricaricare la pagina, la chat
+  // ripristinava i messaggi, il riquadro ricompariva e la pagina si ricaricava di nuovo, senza fine
+  var NOSTRI_ESITI = '.mr-esito-taglia, .mr-esito-aggiungi, .mr-carrello-totale, .mr-aggiungi--fatto';
   function testoSenzaEsiti(n){
     var el = n.nodeType === 1 ? n : n.parentNode;
-    if (el && el.closest && el.closest('.mr-esito-taglia')) return '';
-    if (n.nodeType !== 1 || !n.querySelector || !n.querySelector('.mr-esito-taglia')) return n.textContent || '';
+    if (el && el.closest && el.closest(NOSTRI_ESITI)) return '';
+    if (n.nodeType !== 1 || !n.querySelector || !n.querySelector(NOSTRI_ESITI)) return n.textContent || '';
     var c = n.cloneNode(true);
-    Array.prototype.forEach.call(c.querySelectorAll('.mr-esito-taglia'), function(e){ e.parentNode.removeChild(e); });
+    Array.prototype.forEach.call(c.querySelectorAll(NOSTRI_ESITI), function(e){ e.parentNode.removeChild(e); });
     return c.textContent || '';
   }
 
@@ -1599,7 +1617,10 @@ function eventoGA(nome, dati) {
       var host = document.querySelector('algho-viewer');
       var radice = host && host.shadowRoot;
       if (!radice) return;
+      var inizio = Date.now();
       var mo = new MutationObserver(function(muts){
+        // MCR-4981: nei primi secondi la chat ripristina la conversazione di prima: quelle conferme sono vecchie
+        if (Date.now() - inizio < 4000) return;
         for (var i = 0; i < muts.length; i++) {
           var nodi = muts[i].addedNodes || [];
           for (var j = 0; j < nodi.length; j++) {
@@ -1839,6 +1860,7 @@ function eventoGA(nome, dati) {
     // 11/12 (Figma #32 #33): la riga dei preferiti salvati da soli, il riquadro del totale e il bottone gia' usato
     '.mr-preferiti--auto{cursor:default!important;margin:0 0 8px!important}' +
     '.mr-carrello-totale[hidden]{display:none!important}' +
+    '.mr-carrello-totale{display:block;margin:16px 0 0!important}' +   // MCR-4981: la card del totale staccata dal testo, come le altre
     '.mr-carrello-totale .mr-carrello-titolo{margin:0 0 12px!important}' +
     '.mr-carrello-totale .mr-box-totale{display:block!important;border:1px solid #CCCCCC!important;background:#FFFFFF!important;padding:12px!important;margin:0 0 12px!important;font-size:14px!important;line-height:16px!important;color:#0D0D0D!important}' +
     '.mr-aggiungi.mr-aggiungi--fatto{cursor:default!important;background:#FFFFFF!important;color:#0D0D0D!important;border:none!important;padding:8px 0 0!important;text-align:left!important}' +
