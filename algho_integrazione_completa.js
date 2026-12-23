@@ -3667,7 +3667,11 @@ function scordaCookieAlgho() {
     W.map(function (w) { return w + ' > .mr-esito-taglia,' + w + ' > .mr-esito-aggiungi'; }).join(',') +
     '{margin:12px 0 0!important}' +
     W.map(function (w) { return w + ' > .mr-card + .mr-btn-largo:not(.mr-aggiungi--fatto)'; }).join(',') +
-    '{margin-top:12px!important}';
+    '{margin-top:12px!important}' +
+    // testo -> card/bottone che lo segue: 12 px (il testo ha 8 px sotto; i margini si sommano al piu' grande). Il carosello resta a 16
+    // (ritocchi del 16/12)
+    '.message-text .mr-intro + :is(.mr-wrap,.mr-card-media,.mr-card-azione,.mr-btn-largo,.mr-azioni,.mr-carrello-totale:not([hidden])),' +
+    '.message-text .mr-intro + div > .mr-wrap:first-child{margin-top:12px!important}';
   function applica(radice) {
     if (radice.querySelector('style[data-mr-2312]')) return;
     var st = document.createElement('style'); st.setAttribute('data-mr-2312', '1'); st.textContent = CSS; radice.appendChild(st);
