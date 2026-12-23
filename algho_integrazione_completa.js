@@ -702,19 +702,43 @@ document.body.appendChild(script);
     }
     return null;
   }
+  function riempiTotale(box, d, L) {
+    box.textContent = '';
+    var p = document.createElement('p'); p.className = 'mr-intro mr-carrello-titolo'; p.textContent = L.carrello.replace('{n}', d.righe.length);
+    box.appendChild(p);
+    if (d.totale) { var t = document.createElement('div'); t.className = 'mr-box-totale'; t.textContent = L.totale + d.totale; box.appendChild(t); }
+    box.removeAttribute('hidden');
+  }
+  // 23/12/2026 (prove su staging, it-it): dal vivo «Il tuo carrello (1)» e il totale non comparivano, solo dopo un cambio pagina.
+  // Ora: tre giri se il mini-carrello non ha ancora la riga (1,2 s, 3 s, 6 s), il riquadro si ricerca a ogni giro (il widget puo'
+  // aver ridisegnato la bolla) e l'ultimo carrello letto resta qui: se il widget rimette il riquadro nascosto nello stesso turno,
+  // si ridisegna da solo (ridisegnaTotale, a ogni cambio del widget)
+  var ultimoTotale = null;
   function mostraTotale(el, L, giro) {
+    giro = giro || 0;
     var box = boxTotale(el);
-    if (!box || !window.__marniLeggiCarrello) return;
+    if (!window.__marniLeggiCarrello) return;
+    if (!box) { if (giro < 3) setTimeout(function () { mostraTotale(el, L, giro + 1); }, [1200, 3000, 6000][giro]); return; }
     window.__marniLeggiCarrello().then(function (d) {
-      // il mini-carrello del sito puo' non avere ancora la riga appena aggiunta: un secondo giro poco dopo
-      if (!d || !d.righe || !d.righe.length) { if (!giro) setTimeout(function () { mostraTotale(el, L, 1); }, 1200); return; }
-      box.textContent = '';
-      var p = document.createElement('p'); p.className = 'mr-intro mr-carrello-titolo'; p.textContent = L.carrello.replace('{n}', d.righe.length);
-      box.appendChild(p);
-      if (d.totale) { var t = document.createElement('div'); t.className = 'mr-box-totale'; t.textContent = L.totale + d.totale; box.appendChild(t); }
-      box.removeAttribute('hidden');
+      if (!d || !d.righe || !d.righe.length) { if (giro < 3) setTimeout(function () { mostraTotale(el, L, giro + 1); }, [1200, 3000, 6000][giro]); return; }
+      var rad = el.getRootNode ? el.getRootNode() : document;
+      if (!box.isConnected) box = boxTotale(el) || ultimoRiquadro(rad);
+      ultimoTotale = { d: d, L: L, rad: rad, turno: rad && rad.querySelectorAll ? rad.querySelectorAll('.myself-message').length : 0 };
+      if (box) riempiTotale(box, d, L);
     }).catch(function (e) { segnala('carrello', e, 'totale in chat'); });
   }
+  function ultimoRiquadro(rad) {
+    var tutti = rad && rad.querySelectorAll ? rad.querySelectorAll('.mr-carrello-totale') : [];
+    return tutti.length ? tutti[tutti.length - 1] : null;
+  }
+  function ridisegnaTotale(rad) {
+    var u = ultimoTotale;
+    if (!u || u.rad !== rad) return;
+    if (rad.querySelectorAll('.myself-message').length !== u.turno) { ultimoTotale = null; return; }   // turno nuovo: vale il suo
+    var box = ultimoRiquadro(rad);
+    if (box && box.hasAttribute('hidden')) riempiTotale(box, u.d, u.L);
+  }
+  Widget.aOgniCambio(function (rad) { try { ridisegnaTotale(rad); } catch (e) { segnala('carrello', e, 'ridisegna totale'); } });
   function chiudiPannello(radice) {
     var p = radice.querySelector('.mr-sheet');
     if (p) p.classList.remove('mr-sheet--aperto');
@@ -1643,14 +1667,13 @@ function kpiCodiceCard(el) {
             var v = esplicito.getAttribute('data-item-count') || (esplicito.textContent || '').trim();
             if (/^\d+$/.test(v)) n = parseInt(v, 10);
           }
-          document.querySelectorAll('.minicart-action.counter-icon, .layer-minicart, [data-cart-count], .minicart-quantity').forEach(function(el){
-            // aggiorno solo gli elementi che contengono davvero un numero
-            var t = (el.textContent || '').trim();
-            if (/^\d+$/.test(t)) el.textContent = String(n);
-            else {
-              var f = el.querySelector('.counter-icon, .minicart-quantity');
-              if (f && /^\d+$/.test((f.textContent || '').trim())) f.textContent = String(n);
-            }
+          // 23/12/2026 (prove su staging): solo lo span del numero (#minicart-quantity-number / .js-quantity). Prima si riscriveva il
+          // testo di .layer-minicart e del bottone, che contengono solo il numero come testo ma anche l'icona della borsa: l'icona
+          // spariva dall'header e restava «1» accanto all'account fino al cambio pagina
+          var numeri = document.querySelectorAll('#minicart-quantity-number, .minicart-action .js-quantity, [data-cart-count], .minicart-quantity');
+          numeri.forEach(function(el){
+            if (el.children.length) return;   // mai un contenitore: si perderebbe quello che ha dentro
+            if (/^\d*$/.test((el.textContent || '').trim())) el.textContent = String(n);
           });
         })
         .catch(function(e){ segnala('carrello', e, 'Cart-MiniCartShow'); });
@@ -3661,6 +3684,7 @@ function scordaCookieAlgho() {
 // ============================================================
 (function ritocchi2312() {
   var W = ['.mr-wrap', '.message-text .mr-wrap'];
+  var S = '.container-message-display .other-message .other-message-body .message-text .p ';
   var CSS =
     W.map(function (w) { return w + ' > .mr-card:first-child:has(~ .mr-aggiungi)'; }).join(',') +
     '{width:50%!important;max-width:210px!important}' +
@@ -3671,7 +3695,19 @@ function scordaCookieAlgho() {
     // testo -> card/bottone che lo segue: 12 px (il testo ha 8 px sotto; i margini si sommano al piu' grande). Il carosello resta a 16
     // (ritocchi del 16/12)
     '.message-text .mr-intro + :is(.mr-wrap,.mr-card-media,.mr-card-azione,.mr-btn-largo,.mr-azioni,.mr-carrello-totale:not([hidden])),' +
-    '.message-text .mr-intro + div > .mr-wrap:first-child{margin-top:12px!important}';
+    '.message-text .mr-intro + div > .mr-wrap:first-child{margin-top:12px!important}' +
+    // 23/12/2026 (prove su staging con il tema Algho vero): il tema ha
+    // «.container-message-display .other-message .other-message-body .message-text > .p p {margin:0!important}», piu' specifica
+    // delle regole sopra: l'esito «Aggiunto al carrello» restava attaccato al prezzo e «Il tuo carrello (n)» al riquadro del totale.
+    // Qui le stesse spaziature con il prefisso del tema (specificita' piu' alta), piu' i 12 px fra «Vai al carrello» e la card e
+    // fra le card e il testo che le segue
+    [S + '.mr-wrap > p.mr-esito-taglia', S + '.mr-wrap > p.mr-esito-aggiungi'].join(',') + '{margin:12px 0 0!important}' +
+    S + '.mr-carrello-totale p.mr-carrello-titolo{margin:0 0 12px!important}' +
+    S + '.mr-carrello-totale .mr-box-totale{margin:0!important}' +
+    [S + 'p.mr-intro + .mr-carrello-totale:not([hidden])', S + 'a.mr-card-media--carrello + .mr-wrap',
+     S + '.mr-carrello-totale:not([hidden]) + a.mr-card-media--carrello'].join(',') + '{margin-top:12px!important}' +
+    [S + '.mr-wrap + p.mr-intro', S + '.mr-descrizione-card + p.mr-intro', S + '.mr-carosello + p.mr-intro',
+     S + 'a.mr-card-media + p.mr-intro'].join(',') + '{margin-top:12px!important}';
   function applica(radice) {
     if (radice.querySelector('style[data-mr-2312]')) return;
     var st = document.createElement('style'); st.setAttribute('data-mr-2312', '1'); st.textContent = CSS; radice.appendChild(st);
