@@ -678,6 +678,7 @@ document.body.appendChild(script);
       MemoriaChat.fai(k, { testo: L.fatto + nome + '.', vai: L.vai, href: '/' + loc + '/cart' });
       try { if (window.__sincronizzaCarrello) window.__sincronizzaCarrello(); } catch (e) { segnala('carrello', e, 'sincronizza'); }
       try { eventoGA('add_to_cart', { source: 'chat', items: ids.map(function (x) { return { item_id: x }; }) }); } catch (e) { segnala('analytics', e, 'add_to_cart'); }
+      kpiChat('add_to_cart', { item_id: kpiCodiceCard(el), ean: ids.join(','), quantita: ids.length });
       mostraTotale(el, L);
     }, function (e) { el.removeAttribute('data-mr-in-corso'); el.textContent = testoBottone; segnala('carrello', e, 'aggiungi'); avviso(); });
   }
@@ -740,6 +741,7 @@ document.body.appendChild(script);
         if (k) MemoriaChat.fai(k, { testo: esito.textContent, vai: L.vai, href: '/' + loc + '/cart' });
         try { if (window.__sincronizzaCarrello) window.__sincronizzaCarrello(); } catch (e) { segnala('carrello', e, 'sincronizza'); }
         try { eventoGA('add_to_cart', { source: 'chat', items: ids.map(function (x) { return { item_id: x }; }) }); } catch (e) { segnala('analytics', e, 'add_to_cart'); }
+        kpiChat('add_to_cart', { item_id: kpiCodiceCard(orig || tg), ean: ids.join(','), quantita: ids.length });
       } else {
         esito.textContent = L.errore;
         if (riapri) riapri.style.removeProperty('display');
@@ -952,6 +954,48 @@ function eventoGA(nome, dati) {
       coda.forEach(function (x) { try { window.gtag('event', x[0], x[1]); } catch (e) { segnala('analytics', e, 'gtag'); } });
     } else if (giri > 60) { clearInterval(attesa); _codaGA = []; }
   }, 500);
+}
+
+// 23/12/2026 (KPI GA4/Adobe): un solo punto per gli eventi marni_chat_*. Tealium (estensione 316 di Bitbang) inoltra ad
+// Adobe solo gli eventi con il prefisso marni_chat_, quindi anche NPS, carrello e preferiti passano da qui.
+// Ogni evento porta: source, lingua, paese, dispositivo, utente (da eventoGA) e conversazione = id anonimo e casuale
+// della conversazione (non e' l'id di Algho, non porta dati del cliente): serve per durata e messaggi per conversazione.
+var KPI_SESSIONE = 'marni_kpi_';
+// L'id sta nel localStorage (i link della chat aprono una scheda nuova, che non ha il sessionStorage di questa) e scade dopo
+// 30 minuti senza eventi, come la sessione di GA4: dopo una pausa lunga e' un'altra conversazione
+var KPI_CONV_SCADENZA = 30 * 60 * 1000;
+function kpiConversazione() {
+  try {
+    var ora = Date.now(), v = null;
+    try { v = JSON.parse(localStorage.getItem(KPI_SESSIONE + 'conv') || 'null'); } catch (x) { v = null; }
+    if (!v || !v.id || ora - (v.t || 0) > KPI_CONV_SCADENZA) v = { id: 'c' + ora.toString(36) + Math.random().toString(36).slice(2, 10) };
+    v.t = ora;
+    localStorage.setItem(KPI_SESSIONE + 'conv', JSON.stringify(v));
+    return v.id;
+  } catch (e) { return ''; }
+}
+function kpiBase() {
+  var d = { source: 'chat', conversazione: kpiConversazione() };
+  try { d.lingua = String(document.documentElement.lang || '').slice(0, 2).toLowerCase() || 'it'; } catch (e) { d.lingua = 'it'; }
+  try { var m = location.pathname.match(/^\/([a-z]{2})-([a-z]{2})(\/|$)/i); d.paese = m ? m[2].toUpperCase() : ''; } catch (e) { d.paese = ''; }
+  try { d.dispositivo = window.matchMedia('(max-width: 991px)').matches ? 'mobile' : 'desktop'; } catch (e) { d.dispositivo = ''; }
+  return d;
+}
+function kpiChat(nome, dati) {
+  try {
+    var ev = kpiBase();
+    for (var k in (dati || {})) { if (Object.prototype.hasOwnProperty.call(dati, k)) ev[k] = dati[k]; }
+    eventoGA('marni_chat_' + nome, ev);
+  } catch (e) { segnala('kpi', e, nome); }
+}
+// codice colore del capo (es. SHMP0156U0P871000N99) dalla card vicina a un bottone: Tealium ne ricava MF e MFC
+function kpiCodiceCard(el) {
+  try {
+    var card = el && el.closest ? el.closest('.mr-card') : null;
+    var a = card ? card.querySelector('a.mr-card-link, a.mr-card-foto, a[href*=".html"]') : null;
+    var m = a ? String(a.getAttribute('href') || '').match(/-([A-Z0-9]{10,})\.html/i) : null;
+    return m ? m[1] : '';
+  } catch (e) { return ''; }
 }
 
 (function EventiGA4() {
@@ -1282,6 +1326,8 @@ function eventoGA(nome, dati) {
       if (contesto && window.algho.setContext) window.algho.setContext(contesto);
       // teniamo l'agente allineato alla pagina corrente
       if (window.algho.setCurrentUrl) window.algho.setCurrentUrl(window.location.href);
+      // 23/12/2026 (KPI Proactive Chat Engagement): l'apertura che segue e' nostra, non del cliente (la legge EventiKPI)
+      window.__marniAperturaProattiva = Date.now();
       // apro il pannello: showChat mostra il widget, open lo espande
       if (window.algho.showChat) window.algho.showChat();
       if (window.algho.open) window.algho.open();
@@ -1916,7 +1962,7 @@ function eventoGA(nome, dati) {
         ev.preventDefault(); ev.stopPropagation();
         t.textContent = '…';
         posta('Wishlist-AddProduct', t.getAttribute('data-pid')).then(function (ok) {
-          if (ok) { t.textContent = L.salvato; t.classList.add('mr-preferiti--fatto'); aggiornaIcona(); }
+          if (ok) { t.textContent = L.salvato; t.classList.add('mr-preferiti--fatto'); aggiornaIcona(); kpiChat('wishlist_add', { item_id: String(t.getAttribute('data-pid') || '') }); }
           else t.textContent = L.errore;
         });
       } else if (t.classList.contains('mr-rimuovi') && t.__pid) {
@@ -2659,14 +2705,9 @@ function scordaCookieAlgho() {
 // l'argomento della conversazione senza doverlo indovinare dal testo.
 // ============================================================
 (function EventiKPI() {
-  var SESSIONE = 'marni_kpi_';
-  function push(nome, dati) {
-    try {
-      var ev = { source: 'chat' };
-      for (var k in dati) { if (Object.prototype.hasOwnProperty.call(dati, k)) ev[k] = dati[k]; }
-      eventoGA('marni_chat_' + nome, ev);
-    } catch (e) { segnala('kpi', e, 'evento'); }
-  }
+  var SESSIONE = KPI_SESSIONE;
+  // 23/12/2026: base e invio comuni (kpiChat, sezione 4b): in piu' l'id anonimo della conversazione
+  function push(nome, dati) { kpiChat(nome, dati); }
   function unaVolta(chiave) {
     try {
       if (sessionStorage.getItem(SESSIONE + chiave)) return false;
@@ -2678,22 +2719,24 @@ function scordaCookieAlgho() {
     var host = document.querySelector('algho-viewer');
     return host ? host.shadowRoot : null;
   }
-  function lingua() {
-    try { return String(document.documentElement.lang || '').slice(0, 2).toLowerCase() || 'it'; } catch (e) { return 'it'; }
-  }
-  function paese() {
-    try { var m = location.pathname.match(/^\/([a-z]{2})-([a-z]{2})(\/|$)/i); return m ? m[2].toUpperCase() : ''; } catch (e) { return ''; }
-  }
-  function dispositivo() {
-    try { return window.matchMedia('(max-width: 991px)').matches ? 'mobile' : 'desktop'; } catch (e) { return ''; }
-  }
-  var BASE = function () { return { lingua: lingua(), paese: paese(), dispositivo: dispositivo() }; };
+  var BASE = function () { return {}; };
 
   // ---------- apertura della chat ----------
+  // 23/12/2026 (Proactive Chat Engagement): origine = proattivo se l'apertura segue di poco quella del messaggio proattivo
+  // (window.__marniAperturaProattiva, sezione 6). L'origine resta nella sessione e accompagna start: cosi' si contano le
+  // conversazioni nate dal proattivo
+  function origineApertura() {
+    var t = window.__marniAperturaProattiva || 0;
+    return (t && Date.now() - t < 10000) ? 'proattivo' : 'utente';
+  }
   function segnaApertura(origine) {
     if (!unaVolta('open')) return;
+    try { sessionStorage.setItem(SESSIONE + 'origine', origine || 'utente'); } catch (e) { /* storage non disponibile: l'origine resta solo sull'evento open */ }
     var d = BASE(); d.origine = origine || 'utente';
     push('open', d);
+  }
+  function origineSessione() {
+    try { return sessionStorage.getItem(SESSIONE + 'origine') || 'utente'; } catch (e) { return 'utente'; }
   }
   // P242 (26/10/2026): prima qui si avvolgevano window.algho.open, showChat e
   // sendUserMessage appena caricato lo script. Ma il player arriva qualche secondo
@@ -2753,15 +2796,16 @@ function scordaCookieAlgho() {
     viewer.addEventListener('alghoShow', function () {
       if (giaAperta()) return;
       ricordaPagina();
-      segnaApertura(window.__alghoInvioAutomatico ? 'proattivo' : 'utente');
+      segnaApertura(origineApertura());
     });
     // ---------- messaggi del cliente: scritti, chip, bottoni ----------
     viewer.addEventListener('alghoPreSendMessage', function () {
       try {
-        segnaApertura('utente');
+        segnaApertura(origineApertura());
         var d = BASE(); d.automatico = !!window.__alghoInvioAutomatico;
-        if (unaVolta('primo_messaggio')) push('start', d);
+        if (unaVolta('primo_messaggio')) { var d0 = BASE(); d0.automatico = d.automatico; d0.origine = origineSessione(); push('start', d0); }
         push('user_message', d);
+        attendiRisposta();
       } catch (e) { segnala('kpi', e, 'messaggio'); }
     });
   }
@@ -2812,7 +2856,13 @@ function scordaCookieAlgho() {
         var m = meta[i];
         if (m.__mrLetto) continue;
         m.__mrLetto = true;
+        // 23/12/2026: la cronologia si ridisegna a ogni cambio pagina e i marcatori ricomparivano come risposte nuove
+        // (answer contato piu' volte). Il server mette in ogni marcatore una chiave (data-k): una risposta si conta una volta
+        var chiave = m.getAttribute('data-k') || '';
+        if (chiave && giaContata(chiave)) continue;
         var d = BASE();
+        // tempo di risposta: dal messaggio del cliente alla risposta, come lo vede il cliente (rete, Algho e agente)
+        if (attesa) { d.tempo_risposta_ms = Date.now() - attesa.t; attesa = null; }
         d.intento = m.getAttribute('data-intento') || '';
         d.scope = m.getAttribute('data-scope') || '';
         d.argomento = m.getAttribute('data-argomento') || m.getAttribute('data-motivo') || '';
@@ -2822,12 +2872,42 @@ function scordaCookieAlgho() {
           d.risolutiva = m.getAttribute('data-risolutiva') === '1';
         }
         push('answer', d);
+        // Technical Error Rate: risposta con esito di errore (catalogo, ESB, modello o rete giu')
+        if (/^errore/.test(d.esito || '')) push('error', { tipo: d.esito, motivo: d.motivo || '' });
         // P174 (MCR-4565): il passaggio al servizio clienti va contato anche
         // quando lo propone l'agente, non solo quando il cliente clicca la chip
         if (d.intento === 'operatore') push('handover_request', BASE());
       }
     } catch (e) { segnala('kpi', e, 'risposta'); }
   }
+  // ---------- risposte gia' contate, attesa della risposta, timeout ----------
+  function giaContata(k) {
+    try {
+      // nel localStorage: anche la scheda nuova aperta da un link della chat ridisegna la stessa cronologia
+      var l = JSON.parse(localStorage.getItem(SESSIONE + 'risposte') || '[]');
+      if (l.indexOf(k) !== -1) return true;
+      l.push(k); if (l.length > 300) l = l.slice(-300);
+      localStorage.setItem(SESSIONE + 'risposte', JSON.stringify(l));
+    } catch (e) { /* storage non disponibile: si conta la risposta (come prima) */ }
+    return false;
+  }
+  // un messaggio del cliente senza nessuna risposta (nostra, di Algho o di un operatore) entro TIMEOUT: errore tecnico
+  var TIMEOUT = 30000;
+  var attesa = null;
+  function bolleAgente() {
+    try { var r = radice(); return r ? r.querySelectorAll('.other-message').length : 0; } catch (e) { return 0; }
+  }
+  function attendiRisposta() {
+    var a = { t: Date.now(), bolle: bolleAgente() };
+    attesa = a;
+    setTimeout(function () {
+      if (attesa !== a) return;                       // e' arrivata una risposta (o un altro messaggio)
+      if (bolleAgente() > a.bolle) { attesa = null; return; }   // risposta senza marcatore (Algho, operatore)
+      attesa = null;
+      push('error', { tipo: 'timeout', attesa_ms: TIMEOUT });
+    }, TIMEOUT);
+  }
+
   function osserva(rad) {
     if (rad.__mrKpiOsserva) return;
     rad.__mrKpiOsserva = true;
@@ -3101,6 +3181,8 @@ function scordaCookieAlgho() {
   function manda(voto, radice) {
     try {
       eventoGA('nps_score', { value: voto, nps_score: voto, bot: 'marni', pagina: location.pathname });
+      // 23/12/2026: anche con il prefisso, cosi' Tealium lo manda ad Adobe (event190); nps_score resta per GA4 (gia' in uso)
+      kpiChat('nps_score', { nps_score: voto });
     } catch (e) { segnala('analytics', e, 'nps_score'); }
   }
 
