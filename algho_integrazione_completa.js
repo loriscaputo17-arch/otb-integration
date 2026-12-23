@@ -683,12 +683,31 @@ document.body.appendChild(script);
     }, function (e) { el.removeAttribute('data-mr-in-corso'); el.textContent = testoBottone; segnala('carrello', e, 'aggiungi'); avviso(); });
   }
   // il riquadro .mr-carrello-totale della stessa risposta (lo mette il server, nascosto): «Il tuo carrello (n)» + «Totale: ...»
-  function mostraTotale(el, L) {
+  // 23/12/2026 (video del 23/12): dal vivo la card del capo puo' arrivare in una bolla sua, dopo quella con «Vai al
+  // carrello» e il riquadro: cercato solo nella bolla della card, il riquadro non si trovava e «Il tuo carrello (n)»
+  // compariva solo tornando sulla pagina. Si cerca anche indietro, fino al messaggio del cliente di quel turno
+  function boxTotale(el) {
     var msg = el.closest ? el.closest('.message-text, .other-message-body') : null;
     var box = msg ? msg.querySelector('.mr-carrello-totale') : null;
+    if (box) return box;
+    var rad = el.getRootNode ? el.getRootNode() : document;
+    if (!rad || !rad.querySelectorAll) return null;
+    var prima = function (a, b) { return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); };
+    var cliente = null, mie = rad.querySelectorAll('.myself-message');
+    for (var i = 0; i < mie.length; i++) if (prima(mie[i], el)) cliente = mie[i];
+    var tutti = rad.querySelectorAll('.mr-carrello-totale');
+    for (var j = tutti.length - 1; j >= 0; j--) {
+      if (!prima(tutti[j], el)) continue;
+      return (!cliente || prima(cliente, tutti[j])) ? tutti[j] : null;
+    }
+    return null;
+  }
+  function mostraTotale(el, L, giro) {
+    var box = boxTotale(el);
     if (!box || !window.__marniLeggiCarrello) return;
     window.__marniLeggiCarrello().then(function (d) {
-      if (!d || !d.righe || !d.righe.length) return;
+      // il mini-carrello del sito puo' non avere ancora la riga appena aggiunta: un secondo giro poco dopo
+      if (!d || !d.righe || !d.righe.length) { if (!giro) setTimeout(function () { mostraTotale(el, L, 1); }, 1200); return; }
       box.textContent = '';
       var p = document.createElement('p'); p.className = 'mr-intro mr-carrello-titolo'; p.textContent = L.carrello.replace('{n}', d.righe.length);
       box.appendChild(p);
@@ -714,6 +733,7 @@ document.body.appendChild(script);
     ko: { attesa: '쇼핑백에 추가하는 중…', fatto: '쇼핑백에 추가했습니다: ', vai: '쇼핑백으로 이동', errore: '쇼핑백에 추가하지 못했습니다. 다시 시도하거나 사이트에서 열어 주세요.', carrello: '쇼핑백 ({n})', totale: '합계: ' }
   };
   // 15/12/2026: anche al ritorno sulla pagina (conversazione ripristinata) il riquadro «Il tuo carrello (n)» si ridisegna
+  window.__marniBoxTotale = function (el) { try { return boxTotale(el); } catch (e) { segnala('carrello', e, 'riquadro'); return null; } };
   window.__marniMostraTotale = function (el) { try { mostraTotale(el, TT[linguaPagina()] || TT.en); } catch (e) { segnala('carrello', e, 'totale al ritorno'); } };
   function aggiungiTaglia(radice, tg) {
     var L = TT[linguaPagina()] || TT.en;
@@ -2656,9 +2676,11 @@ function scordaCookieAlgho() {
     // un secondo: prima al ritorno sulla pagina comparivano due «Vai al carrello» uno sotto l'altro
     var msg = b.closest ? b.closest('.message-text, .other-message-body') : null;
     var giaLink = msg && msg.querySelector('a.mr-card-media--carrello, a.mr-card-azione[href*="/cart"]');
+    // 23/12: con la card in una bolla sua il «Vai al carrello» della risposta sta nella bolla prima
+    var box = window.__marniBoxTotale ? window.__marniBoxTotale(b) : (msg && msg.querySelector('.mr-carrello-totale'));
+    if (!giaLink && box && box.parentNode) giaLink = box.parentNode.querySelector('a.mr-card-media--carrello, a.mr-card-azione[href*="/cart"]');
     MemoriaChat.mostra(b, giaLink ? { testo: fatto.testo } : fatto);
     // il riquadro del carrello (letto adesso dal sito) solo nell'ultima risposta che ce l'ha: e' lo stato di adesso, non di allora
-    var box = msg && msg.querySelector('.mr-carrello-totale');
     var tutti = radice.querySelectorAll('.mr-carrello-totale');
     if (box && tutti.length && tutti[tutti.length - 1] === box && window.__marniMostraTotale) window.__marniMostraTotale(b);
   }
@@ -3625,6 +3647,30 @@ function scordaCookieAlgho() {
         p.appendChild(a);
       }
     } catch (e) { segnala('ritocchi', e, '1612'); }
+  }
+  Widget.aOgniCambio(applica);
+})();
+
+
+// ============================================================
+// 25. RITOCCHI DEL 23/12/2026 (video del 23/12: «aggiungila al carrello»)
+//  - la card del capo resta a meta' riga anche dopo l'aggiunta: la riga «Aggiunto al carrello: ...» scritta dallo script
+//    dentro .mr-wrap faceva cadere la regola «card + bottone» e la card si allargava a tutta la bolla;
+//  - 12 px fra la card e quello che le sta sotto (esito, errore, bottone), come nel Figma: prima l'esito era attaccato
+//    al prezzo.
+// ============================================================
+(function ritocchi2312() {
+  var W = ['.mr-wrap', '.message-text .mr-wrap'];
+  var CSS =
+    W.map(function (w) { return w + ' > .mr-card:first-child:has(~ .mr-aggiungi)'; }).join(',') +
+    '{width:50%!important;max-width:210px!important}' +
+    W.map(function (w) { return w + ' > .mr-esito-taglia,' + w + ' > .mr-esito-aggiungi'; }).join(',') +
+    '{margin:12px 0 0!important}' +
+    W.map(function (w) { return w + ' > .mr-card + .mr-btn-largo:not(.mr-aggiungi--fatto)'; }).join(',') +
+    '{margin-top:12px!important}';
+  function applica(radice) {
+    if (radice.querySelector('style[data-mr-2312]')) return;
+    var st = document.createElement('style'); st.setAttribute('data-mr-2312', '1'); st.textContent = CSS; radice.appendChild(st);
   }
   Widget.aOgniCambio(applica);
 })();
