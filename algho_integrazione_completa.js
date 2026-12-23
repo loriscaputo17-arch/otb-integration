@@ -704,7 +704,7 @@ document.body.appendChild(script);
   }
   function riempiTotale(box, d, L) {
     box.textContent = '';
-    var p = document.createElement('p'); p.className = 'mr-intro mr-carrello-titolo'; p.textContent = L.carrello.replace('{n}', d.righe.length);
+    var p = document.createElement('p'); p.className = 'mr-intro mr-carrello-titolo'; p.textContent = L.carrello.replace('{n}', d.pezzi || d.righe.length);
     box.appendChild(p);
     if (d.totale) { var t = document.createElement('div'); t.className = 'mr-box-totale'; t.textContent = L.totale + d.totale; box.appendChild(t); }
     box.removeAttribute('hidden');
@@ -1670,11 +1670,19 @@ function kpiCodiceCard(el) {
           // 23/12/2026 (prove su staging): solo lo span del numero (#minicart-quantity-number / .js-quantity). Prima si riscriveva il
           // testo di .layer-minicart e del bottone, che contengono solo il numero come testo ma anche l'icona della borsa: l'icona
           // spariva dall'header e restava «1» accanto all'account fino al cambio pagina
-          var numeri = document.querySelectorAll('#minicart-quantity-number, .minicart-action .js-quantity, [data-cart-count], .minicart-quantity');
-          numeri.forEach(function(el){
-            if (el.children.length) return;   // mai un contenitore: si perderebbe quello che ha dentro
-            if (/^\d*$/.test((el.textContent || '').trim())) el.textContent = String(n);
-          });
+          var scrivi = function (n) {
+            document.querySelectorAll('#minicart-quantity-number, .minicart-action .js-quantity, [data-cart-count], .minicart-quantity').forEach(function(el){
+              if (el.children.length) return;   // mai un contenitore: si perderebbe quello che ha dentro
+              if (/^\d*$/.test((el.textContent || '').trim())) el.textContent = String(n);
+            });
+          };
+          // i pezzi da Cart-GetCart (due della stessa sciarpa = 2, come conta il sito); se non risponde, il conteggio del mini-carrello
+          return ControllerSFCC.fetch('Cart-GetCart', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (c) {
+              var pezzi = 0;
+              (c && c.item || []).forEach(function (x) { pezzi += Number(x.qty) || 0; });
+              scrivi(c && c.item ? pezzi : n);
+            }, function () { scrivi(n); });
         })
         .catch(function(e){ segnala('carrello', e, 'Cart-MiniCartShow'); });
     }catch (e) { segnala('carrello', e, 'mini-carrello'); }
@@ -1846,7 +1854,10 @@ function kpiCodiceCard(el) {
               var num = new Intl.NumberFormat(document.documentElement.lang || 'it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(Number(c.total_with_vat));
               tot = /\d/.test(righe[0].prezzo) ? righe[0].prezzo.replace(/\d[\d.,\s\u00a0\u202f]*\d|\d/, num) : num + ' ' + (c.currency || '');
             } } catch (e) { segnala('carrello', e, 'totale'); }
-            return { righe: righe, totale: tot };
+            // 23/12: i pezzi (due della stessa sciarpa = 2), come il contatore del sito; senza Cart-GetCart, le righe
+            var pezzi = 0;
+            try { (c && c.item || []).forEach(function (x) { pezzi += Number(x.qty) || 0; }); } catch (e) { pezzi = 0; }
+            return { righe: righe, totale: tot, pezzi: pezzi || righe.length };
           });
       });
   }
