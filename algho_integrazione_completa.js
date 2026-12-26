@@ -700,6 +700,18 @@ document.body.appendChild(script);
       if (!prima(tutti[j], el)) continue;
       return (!cliente || prima(cliente, tutti[j])) ? tutti[j] : null;
     }
+    // 26/12/2026 (prova su staging con la chat vera): Algho divide la risposta in piu' bolle e scarta il <div hidden> vuoto del
+    // riquadro, che quindi non c'e' mai. Si crea qui, subito prima del «Vai al carrello» dello stesso turno
+    var link = rad.querySelectorAll('a.mr-card-media--carrello');
+    for (var k = link.length - 1; k >= 0; k--) {
+      if (!prima(link[k], el)) continue;
+      if (cliente && !prima(cliente, link[k])) return null;
+      var nuovo = document.createElement('div');
+      nuovo.className = 'mr-carrello-totale';
+      nuovo.setAttribute('hidden', '');
+      link[k].parentNode.insertBefore(nuovo, link[k]);
+      return nuovo;
+    }
     return null;
   }
   function riempiTotale(box, d, L) {
@@ -3696,6 +3708,9 @@ function scordaCookieAlgho() {
 (function ritocchi2312() {
   var W = ['.mr-wrap', '.message-text .mr-wrap'];
   var S = '.container-message-display .other-message .other-message-body .message-text .p ';
+  var M = '.container-message-display .message-container';
+  var T = '.other-message .other-message-body .message-text > .p';
+  var CONT = ':is(a.mr-card-media,a.mr-card-azione,.mr-wrap,.mr-carrello-totale,.mr-carosello)';
   var CSS =
     W.map(function (w) { return w + ' > .mr-card:first-child:has(~ .mr-aggiungi)'; }).join(',') +
     '{width:50%!important;max-width:210px!important}' +
@@ -3718,7 +3733,17 @@ function scordaCookieAlgho() {
     [S + 'p.mr-intro + .mr-carrello-totale:not([hidden])', S + 'a.mr-card-media--carrello + .mr-wrap',
      S + '.mr-carrello-totale:not([hidden]) + a.mr-card-media--carrello'].join(',') + '{margin-top:12px!important}' +
     [S + '.mr-wrap + p.mr-intro', S + '.mr-descrizione-card + p.mr-intro', S + '.mr-carosello + p.mr-intro',
-     S + 'a.mr-card-media + p.mr-intro'].join(',') + '{margin-top:12px!important}';
+     S + 'a.mr-card-media + p.mr-intro'].join(',') + '{margin-top:12px!important}' +
+    // 26/12/2026 (chat vera su staging): Algho divide la risposta in piu' bolle (testo / «Vai al carrello» / card). Fra due bolle
+    // si sommavano 8 px sotto la bolla, 12 px sopra la successiva e il margine della card: 32 px fra «Sto aggiungendo…» e «Vai al
+    // carrello». Quando la bolla che segue comincia con una card o un riquadro nostro (continua la risposta di prima), fra le
+    // due restano i 12 px sopra la bolla; il carosello resta a 16
+    M + ':has(+ .message-container ' + T + ' > ' + CONT + ':first-child) .other-message{margin-bottom:0!important}' +
+    M + ':has(.other-message) + .message-container ' + T + ' > ' + CONT + ':first-child{margin-top:0!important}' +
+    M + ':has(.other-message) + .message-container ' + T + ' > .mr-carosello:first-child{margin-top:4px!important}' +
+    M + ' ' + T + ' > ' + CONT + ':last-child{margin-bottom:0!important}' +
+    // la bolla con le sole card non ha il quadratino del testo, come quella di «Vai al carrello»
+    M + ' ' + T + ':has(> :is(.mr-wrap,.mr-carrello-totale):first-child)::before{display:none!important}';
   function applica(radice) {
     if (radice.querySelector('style[data-mr-2312]')) return;
     var st = document.createElement('style'); st.setAttribute('data-mr-2312', '1'); st.textContent = CSS; radice.appendChild(st);
