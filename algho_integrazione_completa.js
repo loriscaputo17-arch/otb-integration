@@ -3749,7 +3749,7 @@ function scordaCookieAlgho() {
     S + '.mr-wrap > .mr-card:not(:last-child) .mr-card-corpo{padding-bottom:0!important}' +
     // benvenuto -> primo bottone dei suggerimenti di Algho: 16 px di margine della lista + 4 di padding = 20 (21,5 nelle prove).
     // 8 + 4 = 12, come il resto
-    '.container-message-display .other-message .message-suggestion.margin-common-content{margin-top:8px!important}';
+    '.container-message-display .message-container .other-message .message-suggestion{margin-top:8px!important}';
   function applica(radice) {
     if (radice.querySelector('style[data-mr-2312]')) return;
     var st = document.createElement('style'); st.setAttribute('data-mr-2312', '1'); st.textContent = CSS; radice.appendChild(st);
@@ -3795,9 +3795,9 @@ function scordaCookieAlgho() {
         if (c) ricorda(c.value);
         return;
       }
-      // i bottoni di Algho (consensi, suggerimenti) e le nostre chip: la bolla del cliente e' il loro testo
-      var b = t.closest('.other-message button, .message-suggestion button, .mr-chips .mr-chip, .mr-chips button');
-      if (b && !b.closest('.mr-wrap, .mr-carosello, .mr-card')) ricorda(b.textContent);
+      // i bottoni di Algho (consensi: .card-item del modulo; suggerimenti) e le nostre chip: la bolla del cliente e' il loro testo
+      var b = t.closest('.other-message button, .message-suggestion button, .other-message-form .card-item, .mr-chips .mr-chip, .mr-chips button');
+      if (b && !b.closest('.mr-wrap, .mr-carosello, .mr-card')) ricorda((b.querySelector('.card-title') || b).textContent);
     }, true);
   }
   function correggi(rad) {
