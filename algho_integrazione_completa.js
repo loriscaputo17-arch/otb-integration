@@ -3743,12 +3743,73 @@ function scordaCookieAlgho() {
     M + ':has(.other-message) + .message-container ' + T + ' > .mr-carosello:first-child{margin-top:4px!important}' +
     M + ' ' + T + ' > ' + CONT + ':last-child{margin-bottom:0!important}' +
     // la bolla con le sole card non ha il quadratino del testo, come quella di «Vai al carrello»
-    M + ' ' + T + ':has(> :is(.mr-wrap,.mr-carrello-totale):first-child)::before{display:none!important}';
+    M + ' ' + T + ':has(> :is(.mr-wrap,.mr-carrello-totale):first-child)::before{display:none!important}' +
+    // la card non ha bordo sotto il prezzo: i 16 px di padding del corpo si sommavano ai 12 dell'esito o del bottone (28 px
+    // dal prezzo). Con qualcosa sotto la card, dal prezzo restano i 12 px
+    S + '.mr-wrap > .mr-card:not(:last-child) .mr-card-corpo{padding-bottom:0!important}' +
+    // benvenuto -> primo bottone dei suggerimenti di Algho: 16 px di margine della lista + 4 di padding = 20 (21,5 nelle prove).
+    // 8 + 4 = 12, come il resto
+    '.container-message-display .other-message .message-suggestion.margin-common-content{margin-top:8px!important}';
   function applica(radice) {
     if (radice.querySelector('style[data-mr-2312]')) return;
     var st = document.createElement('style'); st.setAttribute('data-mr-2312', '1'); st.textContent = CSS; radice.appendChild(st);
   }
   Widget.aOgniCambio(applica);
+})();
+
+// ============================================================
+// 26/12/2026 (prove su staging del 23/12): tornando sulla pagina la conversazione ripristinata mostrava, al posto di
+// quello che il cliente aveva scritto, la domanda riformulata da Algho per il contesto: «la cerco rosa» diventava
+// «Cerchi un colore preciso da abbinare al tuo cappotto? La cerco rosa.». Qui si ricorda il testo scritto davvero
+// (sessione del browser) e, nello storico, la bolla del cliente che finisce con quel testo torna a mostrare solo quello
+// ============================================================
+(function testoClienteOriginale() {
+  var CHIAVE = 'marni_testi_cliente';
+  function leggi() { try { return JSON.parse(sessionStorage.getItem(CHIAVE) || '[]') || []; } catch (e) { return []; } }
+  function norm(t) { return String(t || '').replace(/\s+/g, ' ').trim().replace(/[\s.!?…。！？]+$/, '').toLowerCase(); }
+  function ricorda(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim();
+    if (!t) return;
+    var l = leggi().filter(function (x) { return x !== t; });
+    l.push(t);
+    try { sessionStorage.setItem(CHIAVE, JSON.stringify(l.slice(-60))); } catch (e) { /* storage non disponibile: resta il testo di Algho */ }
+  }
+  function campo(rad) { return rad.querySelector('textarea, input[type="text"]'); }
+  function aggancia(rad) {
+    if (rad.__mrTestoCliente) return;
+    rad.__mrTestoCliente = true;
+    rad.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+      var c = ev.target && ev.target.matches && ev.target.matches('textarea, input[type="text"]') ? ev.target : null;
+      if (c) ricorda(c.value);
+    }, true);
+    rad.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('.toolbar-message-keyboard-send-button') : null;
+      var c = b && campo(rad);
+      if (c) ricorda(c.value);
+    }, true);
+  }
+  function correggi(rad) {
+    aggancia(rad);
+    var l = leggi();
+    if (!l.length) return;
+    var bolle = rad.querySelectorAll('.myself-message .message-text .p > span');
+    for (var i = 0; i < bolle.length; i++) {
+      var s = bolle[i];
+      if (s.__mrTestoOk || s.children.length) continue;
+      s.__mrTestoOk = true;
+      var t = norm(s.textContent);
+      for (var j = l.length - 1; j >= 0; j--) {
+        var o = norm(l[j]);
+        // la riformulazione e' «<domanda del bot>? <testo del cliente>.»: si riconosce dalla fine, dopo un punto o un ?
+        if (o && t.length > o.length && t.slice(-o.length) === o && /[.?!…。？！]\s*$/.test(t.slice(0, t.length - o.length))) {
+          s.textContent = l[j];
+          break;
+        }
+      }
+    }
+  }
+  Widget.aOgniCambio(function (rad) { try { correggi(rad); } catch (e) { segnala('testo cliente', e, 'storico'); } });
 })();
 
 })();
