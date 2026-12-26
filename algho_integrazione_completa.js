@@ -3766,15 +3766,18 @@ function scordaCookieAlgho() {
 (function testoClienteOriginale() {
   var CHIAVE = 'marni_testi_cliente';
   function leggi() { try { return JSON.parse(sessionStorage.getItem(CHIAVE) || '[]') || []; } catch (e) { return []; } }
-  function norm(t) { return String(t || '').replace(/\s+/g, ' ').trim().replace(/[\s.!?…。！？]+$/, '').toLowerCase(); }
-  function ricorda(t) {
-    t = String(t || '').replace(/\s+/g, ' ').trim();
-    if (!t) return;
-    var l = leggi().filter(function (x) { return x !== t; });
-    l.push(t);
-    try { sessionStorage.setItem(CHIAVE, JSON.stringify(l.slice(-60))); } catch (e) { /* storage non disponibile: resta il testo di Algho */ }
+  function scrivi(l) { try { sessionStorage.setItem(CHIAVE, JSON.stringify(l.slice(-60))); } catch (e) { /* storage non disponibile: resta il testo di Algho */ } }
+  function pulito(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+  function norm(t) { return pulito(t).replace(/[\s.!?…。！？]+$/, '').toLowerCase(); }
+  // le parole (da 3 lettere, o un carattere CJK) del testo scritto: tutte devono stare nella riformulazione
+  function parole(t) { return (norm(t).match(/[\p{L}\p{N}]{3,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) || []); }
+  function contiene(riformulato, scritto) {
+    var p = parole(scritto), r = ' ' + norm(riformulato).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ';
+    if (!p.length) return false;
+    for (var i = 0; i < p.length; i++) if (r.indexOf(/[\p{L}\p{N}]{3,}/u.test(p[i]) ? ' ' + p[i] : p[i]) < 0) return false;
+    return true;
   }
-  function campo(rad) { return rad.querySelector('textarea, input[type="text"]'); }
+  function ricorda(t) { t = pulito(t); if (t) { var l = leggi(); l.push(t); scrivi(l); } }
   function aggancia(rad) {
     if (rad.__mrTestoCliente) return;
     rad.__mrTestoCliente = true;
@@ -3784,9 +3787,17 @@ function scordaCookieAlgho() {
       if (c) ricorda(c.value);
     }, true);
     rad.addEventListener('click', function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest('.toolbar-message-keyboard-send-button') : null;
-      var c = b && campo(rad);
-      if (c) ricorda(c.value);
+      var t = ev.target && ev.target.closest ? ev.target : null;
+      if (!t) return;
+      if (t.closest('.mr-ricomincia')) { scrivi([]); return; }   // conversazione nuova
+      if (t.closest('.toolbar-message-keyboard-send-button')) {
+        var c = rad.querySelector('textarea, input[type="text"]');
+        if (c) ricorda(c.value);
+        return;
+      }
+      // i bottoni di Algho (consensi, suggerimenti) e le nostre chip: la bolla del cliente e' il loro testo
+      var b = t.closest('.other-message button, .message-suggestion button, .mr-chips .mr-chip, .mr-chips button');
+      if (b && !b.closest('.mr-wrap, .mr-carosello, .mr-card')) ricorda(b.textContent);
     }, true);
   }
   function correggi(rad) {
@@ -3794,19 +3805,13 @@ function scordaCookieAlgho() {
     var l = leggi();
     if (!l.length) return;
     var bolle = rad.querySelectorAll('.myself-message .message-text .p > span');
-    for (var i = 0; i < bolle.length; i++) {
+    // dal fondo: l'ultima bolla e' l'ultimo testo scritto. Ci si ferma al primo paio che non torna (allineamento perso)
+    for (var i = bolle.length - 1, j = l.length - 1; i >= 0 && j >= 0; i--, j--) {
       var s = bolle[i];
-      if (s.__mrTestoOk || s.children.length) continue;
-      s.__mrTestoOk = true;
-      var t = norm(s.textContent);
-      for (var j = l.length - 1; j >= 0; j--) {
-        var o = norm(l[j]);
-        // la riformulazione e' «<domanda del bot>? <testo del cliente>.»: si riconosce dalla fine, dopo un punto o un ?
-        if (o && t.length > o.length && t.slice(-o.length) === o && /[.?!…。？！]\s*$/.test(t.slice(0, t.length - o.length))) {
-          s.textContent = l[j];
-          break;
-        }
-      }
+      if (s.children.length) break;
+      if (norm(s.textContent) === norm(l[j])) continue;
+      if (!contiene(s.textContent, l[j])) break;
+      s.textContent = l[j];
     }
   }
   Widget.aOgniCambio(function (rad) { try { correggi(rad); } catch (e) { segnala('testo cliente', e, 'storico'); } });
