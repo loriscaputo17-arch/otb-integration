@@ -1042,7 +1042,59 @@ function kpiChat(nome, dati) {
     var ev = kpiBase();
     for (var k in (dati || {})) { if (Object.prototype.hasOwnProperty.call(dati, k)) ev[k] = dati[k]; }
     eventoGA('marni_chat_' + nome, ev);
+    kpiAlServer(nome, ev);
   } catch (e) { segnala('kpi', e, nome); }
+}
+
+// 29/12/2026 (dashboard KPI, call del 28/12): gli stessi eventi vanno anche al server dell'agente (POST /v3/evento), che li
+// salva accanto ai turni: la dashboard non dipende dal consenso cookie ne' dagli ad-blocker di GA4/Adobe. Solo la lista
+// bianca del server (categorie, codici prodotto, voti), mai testi: l'etichetta della chip non parte. conv = lo pseudonimo
+// della conversazione che il server mette nel marcatore della risposta (data-c), sessionId = l'id anonimo del browser
+// (kpiConversazione). Per ora solo su staging: in produzione l'indirizzo arriva con l'agente di produzione
+var KPI_SERVER = AMBIENTE.nome === 'staging' ? 'https://iris-staging.alghoncloud.com/otb/v3/evento' : '';
+function kpiConvServer(nuovo) {
+  // legato alla sessione anonima del browser: scaduta quella (30 minuti), lo pseudonimo vecchio non accompagna gli eventi nuovi
+  try {
+    var s = kpiConversazione();
+    if (nuovo && /^[0-9a-f]{16}$/.test(nuovo)) localStorage.setItem(KPI_SESSIONE + 'conv_srv', JSON.stringify({ s: s, c: nuovo }));
+    var v = JSON.parse(localStorage.getItem(KPI_SESSIONE + 'conv_srv') || 'null');
+    return v && v.s === s ? v.c : '';
+  } catch (e) { return ''; }
+}
+function kpiCategoriaCard(url) {
+  var u = String(url || '').toLowerCase();
+  if (/\/cart\b|carrello|basket/.test(u)) return 'aggiungi_carrello';
+  if (/return|reso|resi|exchange|retour|devoluc|ruecksend|r%c3%bccksend/.test(u)) return 'form_reso';
+  if (/store-locator|boutique|negozi|stores/.test(u)) return 'store_locator';
+  if (/contact|contatt/.test(u)) return 'contatti';
+  if (/track|spedizion|shipping/.test(u)) return 'link_tracking';
+  if (/help|faq|assistenza|aiuto/.test(u)) return 'faq_link';
+  if (/order|ordini|account/.test(u)) return 'manipulation';
+  return 'card';
+}
+function kpiAlServer(nome, ev) {
+  if (!KPI_SERVER) return;
+  try {
+    var b = { sessionId: ev.conversazione || '', conv: kpiConvServer(), currentUrl: location.origin + location.pathname,
+              lingua: ev.lingua || '', dispositivo: ev.dispositivo || '', accesso: ev.utente || '' };
+    if (window.__marniKpiBanco) b.banco = true;     // prove automatiche: escluse dai KPI di produzione
+    if (nome === 'open') { b.tipo = 'impressione'; b.impressione = ev.origine === 'proattivo' ? 'proattiva_aperta' : 'widget_aperto'; b.proattiva = ev.origine === 'proattivo'; }
+    else if (nome === 'reopen') { b.tipo = 'impressione'; b.impressione = 'widget_riaperto'; }
+    else if (nome === 'impression') { b.tipo = 'impressione'; b.impressione = 'icona_mostrata'; }
+    else if (nome === 'chip_click') { b.tipo = 'click'; b.categoria = 'chip'; b.chip = ev.tipo === 'quick_help' ? 'quick_help' : 'chip'; }
+    else if (nome === 'product_click') { b.tipo = 'click'; b.categoria = 'pdp'; b.codice = ev.item_id || ''; }
+    else if (nome === 'card_click') { b.tipo = 'click'; b.categoria = kpiCategoriaCard(ev.url); }
+    else if (nome === 'add_to_cart') { b.tipo = 'click'; b.categoria = 'aggiungi_carrello'; b.codice = ev.item_id || ''; }
+    else if (nome === 'wishlist_add') { b.tipo = 'click'; b.categoria = 'preferiti'; b.codice = ev.item_id || ''; }
+    else if (nome === 'handover_request') { b.tipo = 'click'; b.categoria = 'operatore'; }
+    else if (nome === 'nps_score') { b.tipo = 'feedback'; b.feedback = 'nps'; b.valore = ev.nps_score; }
+    else if (nome === 'collega') { b.tipo = 'sessione'; }
+    else return;   // start, user_message, answer, error: il server li ha gia' dal turno
+    var corpo = JSON.stringify(b);
+    if (navigator.sendBeacon && navigator.sendBeacon(KPI_SERVER, new Blob([corpo], { type: 'text/plain' }))) return;
+    fetch(KPI_SERVER, { method: 'POST', body: corpo, headers: { 'Content-Type': 'text/plain' }, keepalive: true, mode: 'cors', credentials: 'omit' })
+      .catch(function () { /* evento perso: la chat non ne risente */ });
+  } catch (e) { segnala('kpi', e, 'server'); }
 }
 // codice colore del capo (es. SHMP0156U0P871000N99) dalla card vicina a un bottone: Tealium ne ricava MF e MFC
 function kpiCodiceCard(el) {
@@ -2938,7 +2990,13 @@ function scordaCookieAlgho() {
           d.motivo = m.getAttribute('data-motivo') || '';
           d.esito = m.getAttribute('data-esito') || '';
           d.risolutiva = m.getAttribute('data-risolutiva') === '1';
+          // 29/12/2026: Return / Exchange Intent Recognition: reso o cambio (solo quando il motivo e' ordine_reso_cambio)
+          if (m.getAttribute('data-rc')) d.reso_cambio = m.getAttribute('data-rc');
         }
+        // 29/12/2026 (dashboard KPI): lo pseudonimo della conversazione del server; alla prima risposta di una conversazione
+        // nuova un evento «collega» lega la sessione del browser alla conversazione (aperture, abbandono, click)
+        var cs = m.getAttribute('data-c') || '';
+        if (cs && cs !== kpiConvServer()) { kpiConvServer(cs); kpiAlServer('collega', kpiBase()); }
         push('answer', d);
         // Technical Error Rate: risposta con esito di errore (catalogo, ESB, modello o rete giu')
         if (/^errore/.test(d.esito || '')) push('error', { tipo: d.esito, motivo: d.motivo || '' });
