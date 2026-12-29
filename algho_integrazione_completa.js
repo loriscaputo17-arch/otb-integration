@@ -1099,7 +1099,8 @@ function kpiAlServer(nome, ev) {
 // codice colore del capo (es. SHMP0156U0P871000N99) dalla card vicina a un bottone: Tealium ne ricava MF e MFC
 function kpiCodiceCard(el) {
   try {
-    var card = el && el.closest ? el.closest('.mr-card') : null;
+    // 29/12/2026: il bottone «Aggiungi al carrello» sta accanto alla card (stesso contenitore), non dentro
+    var card = el && el.closest ? (el.closest('.mr-card') || (el.parentNode && el.parentNode.querySelector ? el.parentNode.querySelector('.mr-card') : null)) : null;
     var a = card ? card.querySelector('a.mr-card-link, a.mr-card-foto, a[href*=".html"]') : null;
     var m = a ? String(a.getAttribute('href') || '').match(/-([A-Z0-9]{10,})\.html/i) : null;
     return m ? m[1] : '';
@@ -2954,6 +2955,9 @@ function scordaCookieAlgho() {
           push('card_click', d2);
           return;
         }
+        // 29/12/2026: il «+» sulla foto chiede la taglia per il carrello, non apre la scheda: non e' un product_click
+        // (l'aggiunta vera la conta add_to_cart). Prima risaliva fino a .mr-card-foto e gonfiava le visite alla PDP
+        if (/\bmr-piu\b/.test(cls)) return;
         // scheda prodotto aperta dalla chat (CTR sulle raccomandazioni)
         if (/\bmr-card-link\b/.test(cls) || /\bmr-card-foto\b/.test(cls)) {
           var href = el.getAttribute('href') || '';
