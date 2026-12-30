@@ -2996,6 +2996,11 @@ function scordaCookieAlgho() {
           d.risolutiva = m.getAttribute('data-risolutiva') === '1';
           // 29/12/2026: Return / Exchange Intent Recognition: reso o cambio (solo quando il motivo e' ordine_reso_cambio)
           if (m.getAttribute('data-rc')) d.reso_cambio = m.getAttribute('data-rc');
+          // 30/12/2026: la tassonomia dei motivi di contatto di OTB (categoria > sottocategoria, le voci dei casi del CS)
+          if (m.getAttribute('data-cat')) {
+            d.motivo_categoria = m.getAttribute('data-cat');
+            d.motivo_sottocategoria = m.getAttribute('data-sub') || '';
+          }
         }
         // 29/12/2026 (dashboard KPI): lo pseudonimo della conversazione del server; alla prima risposta di una conversazione
         // nuova un evento «collega» lega la sessione del browser alla conversazione (aperture, abbandono, click)
